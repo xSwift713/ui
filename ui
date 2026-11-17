@@ -1,4 +1,3 @@
-
 local cloneref = cloneref or function(o) return o end
 local function GetService(name)
 	return cloneref(game:GetService(name))
@@ -33,9 +32,6 @@ local WindUI = {
 	Unloaded = false,
 }
 
---------------------------------------------------------------------------
--- 基础工具
---------------------------------------------------------------------------
 local function Connect(signal, fn)
 	local c = signal:Connect(fn)
 	table.insert(WindUI.Connections, c)
@@ -119,9 +115,6 @@ local function GetFont(weight)
 	return FontCache[key] or nil
 end
 
---------------------------------------------------------------------------
--- 弹簧动画引擎 (液态感的核心: 带回弹的连续运动, 可随时改目标不打断速度)
---------------------------------------------------------------------------
 local Springs = {}
 local SpringHooks = {}
 
@@ -149,7 +142,6 @@ local function SetProp(obj, prop, value)
 	obj[prop] = value
 end
 
--- freq: 振动频率 (越大越快), damp: 阻尼比 (<1 回弹, 1 无回弹)
 local function Spring(obj, props, freq, damp)
 	if obj == nil then return end
 	freq = freq or 4
@@ -179,7 +171,6 @@ local function Spring(obj, props, freq, damp)
 	end
 end
 
--- 立即设置 (同时取消这些属性上的弹簧)
 local function Set(obj, props)
 	local states = Springs[obj]
 	for prop, v in pairs(props) do
@@ -194,7 +185,6 @@ local function StepSprings(dt)
 		for prop, st in pairs(states) do
 			local w = 6.283185 * st.f
 			local k, c = w * w, 2 * st.d * w
-			-- 子步长保证 w*h <= 0.5, 高频弹簧也不会数值发散
 			local n = math.max(1, math.ceil(dt * 240), math.ceil(dt * w * 2))
 			local h = dt / n
 			local x, v, g = st.x, st.v, st.g
@@ -242,9 +232,6 @@ local function Tween(obj, info, props)
 	return tw
 end
 
---------------------------------------------------------------------------
--- 主题绑定 (属性 -> 主题键 / 函数), 切换主题时全部平滑过渡
---------------------------------------------------------------------------
 local Bindings = {}
 local ThemeListeners = {}
 
@@ -270,7 +257,6 @@ local function Bind(inst, map)
 	end
 end
 
--- 让已绑定的属性弹向当前解析值 (用于 hover / 选中 / 主题变化)
 local function Restyle(inst, freq, damp)
 	local b = Bindings[inst]
 	if not b then return end
@@ -310,9 +296,6 @@ local function ApplyTheme(instant)
 	end
 end
 
---------------------------------------------------------------------------
--- 实例构造
---------------------------------------------------------------------------
 local function Create(class, props, children)
 	local inst = Instance.new(class)
 	local parent, theme
@@ -382,9 +365,6 @@ local function AccentSequence(theme)
 	return CS({ { 0, theme.Accent }, { 1, theme.Accent2 } })
 end
 
---------------------------------------------------------------------------
--- 图标 (Lucide, 支持 "home" / "lucide-home" / "rbxassetid://..." / 数字 id)
---------------------------------------------------------------------------
 local IconMap ={["accessibility"]=10709751939,["activity"]=10709752035,["air-vent"]=10709752131,["airplay"]=10709752254,["alarm-check"]=10709752405,["alarm-clock"]=10709752630,["alarm-clock-off"]=10709752508,["alarm-minus"]=10709752732,["alarm-plus"]=10709752825,["album"]=10709752906,["alert-circle"]=10709752996,["alert-octagon"]=10709753064,["alert-triangle"]=10709753149,["align-center"]=10709753570,["align-center-horizontal"]=10709753272,["align-center-vertical"]=10709753421,["align-end-horizontal"]=10709753692,["align-end-vertical"]=10709753808,["align-horizontal-distribute-center"]=10747779791,["align-horizontal-distribute-end"]=10747784534,["align-horizontal-distribute-start"]=10709754118,["align-horizontal-justify-center"]=10709754204,["align-horizontal-justify-end"]=10709754317,["align-horizontal-justify-start"]=10709754436,["align-horizontal-space-around"]=10709754590,["align-horizontal-space-between"]=10709754749,["align-justify"]=10709759610,["align-left"]=10709759764,["align-right"]=10709759895,["align-start-horizontal"]=10709760051,["align-start-vertical"]=10709760244,["align-vertical-distribute-center"]=10709760351,["align-vertical-distribute-end"]=10709760434,["align-vertical-distribute-start"]=10709760612,["align-vertical-justify-center"]=10709760814,["align-vertical-justify-end"]=10709761003,["align-vertical-justify-start"]=10709761176,["align-vertical-space-around"]=10709761324,["align-vertical-space-between"]=10709761434,["anchor"]=10709761530,["angry"]=10709761629,["annoyed"]=10709761722,["aperture"]=10709761813,["apple"]=10709761889,["archive"]=10709762233,["archive-restore"]=10709762058,["armchair"]=10709762327,["arrow-big-down"]=10747796644,["arrow-big-left"]=10709762574,["arrow-big-right"]=10709762727,["arrow-big-up"]=10709762879,["arrow-down"]=10709767827,["arrow-down-circle"]=10709763034,["arrow-down-left"]=10709767656,["arrow-down-right"]=10709767750,["arrow-left"]=10709768114,["arrow-left-circle"]=10709767936,["arrow-left-right"]=10709768019,["arrow-right"]=10709768347,["arrow-right-circle"]=10709768226,["arrow-up"]=10709768939,["arrow-up-circle"]=10709768432,["arrow-up-down"]=10709768538,["arrow-up-left"]=10709768661,["arrow-up-right"]=10709768787,["asterisk"]=10709769095,["at-sign"]=10709769286,["award"]=10709769406,["axe"]=10709769508,["axis-3d"]=10709769598,["baby"]=10709769732,["backpack"]=10709769841,["baggage-claim"]=10709769935,["banana"]=10709770005,["banknote"]=10709770178,["bar-chart"]=10709773755,["bar-chart-2"]=10709770317,["bar-chart-3"]=10709770431,["bar-chart-4"]=10709770560,["bar-chart-horizontal"]=10709773669,["barcode"]=10747360675,["baseline"]=10709773863,["bath"]=10709773963,["battery"]=10709774640,["battery-charging"]=10709774068,["battery-full"]=10709774206,["battery-low"]=10709774370,["battery-medium"]=10709774513,["beaker"]=10709774756,["bed"]=10709775036,["bed-double"]=10709774864,["bed-single"]=10709774968,["beer"]=10709775167,["bell"]=10709775704,["bell-minus"]=10709775241,["bell-off"]=10709775320,["bell-plus"]=10709775448,["bell-ring"]=10709775560,["bike"]=10709775894,["binary"]=10709776050,["bitcoin"]=10709776126,["bluetooth"]=10709776655,["bluetooth-connected"]=10709776240,["bluetooth-off"]=10709776344,["bluetooth-searching"]=10709776501,["bold"]=10747813908,["bomb"]=10709781460,["bone"]=10709781605,["book"]=10709781824,["book-open"]=10709781717,["bookmark"]=10709782154,["bookmark-minus"]=10709781919,["bookmark-plus"]=10709782044,["bot"]=10709782230,["box"]=10709782497,["box-select"]=10709782342,["boxes"]=10709782582,["briefcase"]=10709782662,["brush"]=10709782758,["bug"]=10709782845,["building"]=10709783051,["building-2"]=10709782939,["bus"]=10709783137,["cake"]=10709783217,["calculator"]=10709783311,["calendar"]=10709789505,["calendar-check"]=10709783474,["calendar-check-2"]=10709783392,["calendar-clock"]=10709783577,["calendar-days"]=10709783673,["calendar-heart"]=10709783835,["calendar-minus"]=10709783959,["calendar-off"]=10709788784,["calendar-plus"]=10709788937,["calendar-range"]=10709789053,["calendar-search"]=10709789200,["calendar-x"]=10709789407,["calendar-x-2"]=10709789329,["camera"]=10709789686,["camera-off"]=10747822677,["car"]=10709789810,["carrot"]=10709789960,["cast"]=10709790097,["charge"]=10709790202,["check"]=10709790644,["check-circle"]=10709790387,["check-circle-2"]=10709790298,["check-square"]=10709790537,["chef-hat"]=10709790757,["cherry"]=10709790875,["chevron-down"]=10709790948,["chevron-first"]=10709791015,["chevron-last"]=10709791130,["chevron-left"]=10709791281,["chevron-right"]=10709791437,["chevron-up"]=10709791523,["chevrons-down"]=10709796864,["chevrons-down-up"]=10709791632,["chevrons-left"]=10709797151,["chevrons-left-right"]=10709797006,["chevrons-right"]=10709797382,["chevrons-right-left"]=10709797274,["chevrons-up"]=10709797622,["chevrons-up-down"]=10709797508,["chrome"]=10709797725,["circle"]=10709798174,["circle-dot"]=10709797837,["circle-ellipsis"]=10709797985,["circle-slashed"]=10709798100,["citrus"]=10709798276,["clapperboard"]=10709798350,["clipboard"]=10709799288,["clipboard-check"]=10709798443,["clipboard-copy"]=10709798574,["clipboard-edit"]=10709798682,["clipboard-list"]=10709798792,["clipboard-signature"]=10709798890,["clipboard-type"]=10709798999,["clipboard-x"]=10709799124,["clock"]=10709805144,["clock-1"]=10709799535,["clock-10"]=10709799718,["clock-11"]=10709799818,["clock-12"]=10709799962,["clock-2"]=10709803876,["clock-3"]=10709803989,["clock-4"]=10709804164,["clock-5"]=10709804291,["clock-6"]=10709804435,["clock-7"]=10709804599,["clock-8"]=10709804784,["clock-9"]=10709804996,["cloud"]=10709806740,["cloud-cog"]=10709805262,["cloud-drizzle"]=10709805371,["cloud-fog"]=10709805477,["cloud-hail"]=10709805596,["cloud-lightning"]=10709805727,["cloud-moon"]=10709805942,["cloud-moon-rain"]=10709805838,["cloud-off"]=10709806060,["cloud-rain"]=10709806277,["cloud-rain-wind"]=10709806166,["cloud-snow"]=10709806374,["cloud-sun"]=10709806631,["cloud-sun-rain"]=10709806475,["cloudy"]=10709806859,["clover"]=10709806995,["code"]=10709810463,["code-2"]=10709807111,["codepen"]=10709810534,["codesandbox"]=10709810676,["coffee"]=10709810814,["cog"]=10709810948,["coins"]=10709811110,["columns"]=10709811261,["command"]=10709811365,["compass"]=10709811445,["component"]=10709811595,["concierge-bell"]=10709811706,["connection"]=10747361219,["contact"]=10709811834,["contrast"]=10709811939,["cookie"]=10709812067,["copy"]=10709812159,["copyleft"]=10709812251,["copyright"]=10709812311,["corner-down-left"]=10709812396,["corner-down-right"]=10709812485,["corner-left-down"]=10709812632,["corner-left-up"]=10709812784,["corner-right-down"]=10709812939,["corner-right-up"]=10709813094,["corner-up-left"]=10709813185,["corner-up-right"]=10709813281,["cpu"]=10709813383,["croissant"]=10709818125,["crop"]=10709818245,["cross"]=10709818399,["crosshair"]=10709818534,["crown"]=10709818626,["cup-soda"]=10709818763,["curly-braces"]=10709818847,["currency"]=10709818931,["database"]=10709818996,["delete"]=10709819059,["diamond"]=10709819149,["dice-1"]=10709819266,["dice-2"]=10709819361,["dice-3"]=10709819508,["dice-4"]=10709819670,["dice-5"]=10709819801,["dice-6"]=10709819896,["dices"]=10723343321,["diff"]=10723343416,["disc"]=10723343537,["divide"]=10723343805,["divide-circle"]=10723343636,["divide-square"]=10723343737,["dollar-sign"]=10723343958,["download"]=10723344270,["download-cloud"]=10723344088,["droplet"]=10723344432,["droplets"]=10734883356,["drumstick"]=10723344737,["edit"]=10734883598,["edit-2"]=10723344885,["edit-3"]=10723345088,["egg"]=10723345518,["egg-fried"]=10723345347,["electricity"]=10723345749,["electricity-off"]=10723345643,["equal"]=10723345990,["equal-not"]=10723345866,["eraser"]=10723346158,["euro"]=10723346372,["expand"]=10723346553,["external-link"]=10723346684,["eye"]=10723346959,["eye-off"]=10723346871,["factory"]=10723347051,["fan"]=10723354359,["fast-forward"]=10723354521,["feather"]=10723354671,["figma"]=10723354801,["file"]=10723374641,["file-archive"]=10723354921,["file-audio"]=10723355148,["file-audio-2"]=10723355026,["file-axis-3d"]=10723355272,["file-badge"]=10723355622,["file-badge-2"]=10723355451,["file-bar-chart"]=10723355887,["file-bar-chart-2"]=10723355746,["file-box"]=10723355989,["file-check"]=10723356210,["file-check-2"]=10723356100,["file-clock"]=10723356329,["file-code"]=10723356507,["file-cog"]=10723356830,["file-cog-2"]=10723356676,["file-diff"]=10723357039,["file-digit"]=10723357151,["file-down"]=10723357322,["file-edit"]=10723357495,["file-heart"]=10723357637,["file-image"]=10723357790,["file-input"]=10723357933,["file-json"]=10723364435,["file-json-2"]=10723364361,["file-key"]=10723364605,["file-key-2"]=10723364515,["file-line-chart"]=10723364725,["file-lock"]=10723364957,["file-lock-2"]=10723364861,["file-minus"]=10723365254,["file-minus-2"]=10723365086,["file-output"]=10723365457,["file-pie-chart"]=10723365598,["file-plus"]=10723365877,["file-plus-2"]=10723365766,["file-question"]=10723365987,["file-scan"]=10723366167,["file-search"]=10723366550,["file-search-2"]=10723366340,["file-signature"]=10723366741,["file-spreadsheet"]=10723366962,["file-symlink"]=10723367098,["file-terminal"]=10723367244,["file-text"]=10723367380,["file-type"]=10723367606,["file-type-2"]=10723367509,["file-up"]=10723367734,["file-video"]=10723373884,["file-video-2"]=10723367834,["file-volume"]=10723374172,["file-volume-2"]=10723374030,["file-warning"]=10723374276,["file-x"]=10723374544,["file-x-2"]=10723374378,["files"]=10723374759,["film"]=10723374981,["filter"]=10723375128,["fingerprint"]=10723375250,["flag"]=10723375890,["flag-off"]=10723375443,["flag-triangle-left"]=10723375608,["flag-triangle-right"]=10723375727,["flame"]=10723376114,["flashlight"]=10723376471,["flashlight-off"]=10723376365,["flask-conical"]=10734883986,["flask-round"]=10723376614,["flip-horizontal"]=10723376884,["flip-horizontal-2"]=10723376745,["flip-vertical"]=10723377138,["flip-vertical-2"]=10723377026,["flower"]=10747830374,["flower-2"]=10723377305,["focus"]=10723377537,["folder"]=10723387563,["folder-archive"]=10723384478,["folder-check"]=10723384605,["folder-clock"]=10723384731,["folder-closed"]=10723384893,["folder-cog"]=10723385213,["folder-cog-2"]=10723385036,["folder-down"]=10723385338,["folder-edit"]=10723385445,["folder-heart"]=10723385545,["folder-input"]=10723385721,["folder-key"]=10723385848,["folder-lock"]=10723386005,["folder-minus"]=10723386127,["folder-open"]=10723386277,["folder-output"]=10723386386,["folder-plus"]=10723386531,["folder-search"]=10723386787,["folder-search-2"]=10723386674,["folder-symlink"]=10723386930,["folder-tree"]=10723387085,["folder-up"]=10723387265,["folder-x"]=10723387448,["folders"]=10723387721,["form-input"]=10723387841,["forward"]=10723388016,["frame"]=10723394389,["framer"]=10723394565,["frown"]=10723394681,["fuel"]=10723394846,["function-square"]=10723395041,["gamepad"]=10723395457,["gamepad-2"]=10723395215,["gauge"]=10723395708,["gavel"]=10723395896,["gem"]=10723396000,["ghost"]=10723396107,["gift"]=10723396402,["gift-card"]=10723396225,["git-branch"]=10723396676,["git-branch-plus"]=10723396542,["git-commit"]=10723396812,["git-compare"]=10723396954,["git-fork"]=10723397049,["git-merge"]=10723397165,["git-pull-request"]=10723397431,["git-pull-request-closed"]=10723397268,["git-pull-request-draft"]=10734884302,["glass"]=10723397788,["glass-2"]=10723397529,["glass-water"]=10723397678,["glasses"]=10723397895,["globe"]=10723404337,["globe-2"]=10723398002,["grab"]=10723404472,["graduation-cap"]=10723404691,["grape"]=10723404822,["grid"]=10723404936,["grip-horizontal"]=10723405089,["grip-vertical"]=10723405236,["hammer"]=10723405360,["hand"]=10723405649,["hand-metal"]=10723405508,["hard-drive"]=10723405749,["hard-hat"]=10723405859,["hash"]=10723405975,["haze"]=10723406078,["headphones"]=10723406165,["heart"]=10723406885,["heart-crack"]=10723406299,["heart-handshake"]=10723406480,["heart-off"]=10723406662,["heart-pulse"]=10723406795,["help-circle"]=10723406988,["hexagon"]=10723407092,["highlighter"]=10723407192,["history"]=10723407335,["home"]=10723407389,["hourglass"]=10723407498,["ice-cream"]=10723414308,["image"]=10723415040,["image-minus"]=10723414487,["image-off"]=10723414677,["image-plus"]=10723414827,["import"]=10723415205,["inbox"]=10723415335,["indent"]=10723415494,["indian-rupee"]=10723415642,["infinity"]=10723415766,["info"]=10723415903,["inspect"]=10723416057,["italic"]=10723416195,["japanese-yen"]=10723416363,["joystick"]=10723416527,["key"]=10723416652,["keyboard"]=10723416765,["lamp"]=10723417513,["lamp-ceiling"]=10723416922,["lamp-desk"]=10723417016,["lamp-floor"]=10723417131,["lamp-wall-down"]=10723417240,["lamp-wall-up"]=10723417356,["landmark"]=10723417608,["languages"]=10723417703,["laptop"]=10723423881,["laptop-2"]=10723417797,["lasso"]=10723424235,["lasso-select"]=10723424058,["laugh"]=10723424372,["layers"]=10723424505,["layout"]=10723425376,["layout-dashboard"]=10723424646,["layout-grid"]=10723424838,["layout-list"]=10723424963,["layout-template"]=10723425187,["leaf"]=10723425539,["library"]=10723425615,["life-buoy"]=10723425685,["lightbulb"]=10723425852,["lightbulb-off"]=10723425762,["line-chart"]=10723426393,["link"]=10723426722,["link-2"]=10723426595,["link-2-off"]=10723426513,["list"]=10723433811,["list-checks"]=10734884548,["list-end"]=10723426886,["list-minus"]=10723426986,["list-music"]=10723427081,["list-ordered"]=10723427199,["list-plus"]=10723427334,["list-start"]=10723427494,["list-video"]=10723427619,["list-x"]=10723433655,["loader"]=10723434070,["loader-2"]=10723433935,["locate"]=10723434557,["locate-fixed"]=10723434236,["locate-off"]=10723434379,["lock"]=10723434711,["log-in"]=10723434830,["log-out"]=10723434906,["luggage"]=10723434993,["magnet"]=10723435069,["mail"]=10734885430,["mail-check"]=10723435182,["mail-minus"]=10723435261,["mail-open"]=10723435342,["mail-plus"]=10723435443,["mail-question"]=10723435515,["mail-search"]=10734884739,["mail-warning"]=10734885015,["mail-x"]=10734885247,["mails"]=10734885614,["map"]=10734886202,["map-pin"]=10734886004,["map-pin-off"]=10734885803,["maximize"]=10734886735,["maximize-2"]=10734886496,["medal"]=10734887072,["megaphone"]=10734887454,["megaphone-off"]=10734887311,["meh"]=10734887603,["menu"]=10734887784,["message-circle"]=10734888000,["message-square"]=10734888228,["mic"]=10734888864,["mic-2"]=10734888430,["mic-off"]=10734888646,["microscope"]=10734889106,["microwave"]=10734895076,["milestone"]=10734895310,["minimize"]=10734895698,["minimize-2"]=10734895530,["minus"]=10734896206,["minus-circle"]=10734895856,["minus-square"]=10734896029,["monitor"]=10734896881,["monitor-off"]=10734896360,["monitor-speaker"]=10734896512,["moon"]=10734897102,["more-horizontal"]=10734897250,["more-vertical"]=10734897387,["mountain"]=10734897956,["mountain-snow"]=10734897665,["mouse"]=10734898592,["mouse-pointer"]=10734898476,["mouse-pointer-2"]=10734898194,["mouse-pointer-click"]=10734898355,["move"]=10734900011,["move-3d"]=10734898756,["move-diagonal"]=10734899164,["move-diagonal-2"]=10734898934,["move-horizontal"]=10734899414,["move-vertical"]=10734899821,["music"]=10734905958,["music-2"]=10734900215,["music-3"]=10734905665,["music-4"]=10734905823,["navigation"]=10734906744,["navigation-2"]=10734906332,["navigation-2-off"]=10734906144,["navigation-off"]=10734906580,["network"]=10734906975,["newspaper"]=10734907168,["octagon"]=10734907361,["option"]=10734907649,["outdent"]=10734907933,["package"]=10734909540,["package-2"]=10734908151,["package-check"]=10734908384,["package-minus"]=10734908626,["package-open"]=10734908793,["package-plus"]=10734909016,["package-search"]=10734909196,["package-x"]=10734909375,["paint-bucket"]=10734909847,["paintbrush"]=10734910187,["paintbrush-2"]=10734910030,["palette"]=10734910430,["palmtree"]=10734910680,["paperclip"]=10734910927,["party-popper"]=10734918735,["pause"]=10734919336,["pause-circle"]=10735024209,["pause-octagon"]=10734919143,["pen-tool"]=10734919503,["pencil"]=10734919691,["percent"]=10734919919,["person-standing"]=10734920149,["phone"]=10734921524,["phone-call"]=10734920305,["phone-forwarded"]=10734920508,["phone-incoming"]=10734920694,["phone-missed"]=10734920845,["phone-off"]=10734921077,["phone-outgoing"]=10734921288,["pie-chart"]=10734921727,["piggy-bank"]=10734921935,["pin"]=10734922324,["pin-off"]=10734922180,["pipette"]=10734922497,["pizza"]=10734922774,["plane"]=10734922971,["play"]=10734923549,["play-circle"]=10734923214,["plus"]=10734924532,["plus-circle"]=10734923868,["plus-square"]=10734924219,["podcast"]=10734929553,["pointer"]=10734929723,["pound-sterling"]=10734929981,["power"]=10734930466,["power-off"]=10734930257,["printer"]=10734930632,["puzzle"]=10734930886,["quote"]=10734931234,["radio"]=10734931596,["radio-receiver"]=10734931402,["rectangle-horizontal"]=10734931777,["rectangle-vertical"]=10734932081,["recycle"]=10734932295,["redo"]=10734932822,["redo-2"]=10734932586,["refresh-ccw"]=10734933056,["refresh-cw"]=10734933222,["refrigerator"]=10734933465,["regex"]=10734933655,["repeat"]=10734933966,["repeat-1"]=10734933826,["reply"]=10734934252,["reply-all"]=10734934132,["rewind"]=10734934347,["rocket"]=10734934585,["rocking-chair"]=10734939942,["rotate-3d"]=10734940107,["rotate-ccw"]=10734940376,["rotate-cw"]=10734940654,["rss"]=10734940825,["ruler"]=10734941018,["russian-ruble"]=10734941199,["sailboat"]=10734941354,["save"]=10734941499,["scale"]=10734941912,["scale-3d"]=10734941739,["scaling"]=10734942072,["scan"]=10734942565,["scan-face"]=10734942198,["scan-line"]=10734942351,["scissors"]=10734942778,["screen-share"]=10734943193,["screen-share-off"]=10734942967,["scroll"]=10734943448,["search"]=10734943674,["send"]=10734943902,["separator-horizontal"]=10734944115,["separator-vertical"]=10734944326,["server"]=10734949856,["server-cog"]=10734944444,["server-crash"]=10734944554,["server-off"]=10734944668,["settings"]=10734950309,["settings-2"]=10734950020,["share"]=10734950813,["share-2"]=10734950553,["sheet"]=10734951038,["shield"]=10734951847,["shield-alert"]=10734951173,["shield-check"]=10734951367,["shield-close"]=10734951535,["shield-off"]=10734951684,["shirt"]=10734952036,["shopping-bag"]=10734952273,["shopping-cart"]=10734952479,["shovel"]=10734952773,["shower-head"]=10734952942,["shrink"]=10734953073,["shrub"]=10734953241,["shuffle"]=10734953451,["sidebar"]=10734954301,["sidebar-close"]=10734953715,["sidebar-open"]=10734954000,["sigma"]=10734954538,["signal"]=10734961133,["signal-high"]=10734954807,["signal-low"]=10734955080,["signal-medium"]=10734955336,["signal-zero"]=10734960878,["siren"]=10734961284,["skip-back"]=10734961526,["skip-forward"]=10734961809,["skull"]=10734962068,["slack"]=10734962339,["slash"]=10734962600,["slice"]=10734963024,["sliders"]=10734963400,["sliders-horizontal"]=10734963191,["smartphone"]=10734963940,["smartphone-charging"]=10734963671,["smile"]=10734964441,["smile-plus"]=10734964188,["snowflake"]=10734964600,["sofa"]=10734964852,["sort-asc"]=10734965115,["sort-desc"]=10734965287,["speaker"]=10734965419,["sprout"]=10734965572,["square"]=10734965702,["star"]=10734966248,["star-half"]=10734965897,["star-off"]=10734966097,["stethoscope"]=10734966384,["sticker"]=10734972234,["sticky-note"]=10734972463,["stop-circle"]=10734972621,["stretch-horizontal"]=10734972862,["stretch-vertical"]=10734973130,["strikethrough"]=10734973290,["subscript"]=10734973457,["sun"]=10734974297,["sun-dim"]=10734973645,["sun-medium"]=10734973778,["sun-moon"]=10734973999,["sun-snow"]=10734974130,["sunrise"]=10734974522,["sunset"]=10734974689,["superscript"]=10734974850,["swiss-franc"]=10734975024,["switch-camera"]=10734975214,["sword"]=10734975486,["swords"]=10734975692,["syringe"]=10734975932,["table"]=10734976230,["table-2"]=10734976097,["tablet"]=10734976394,["tag"]=10734976528,["tags"]=10734976739,["target"]=10734977012,["tent"]=10734981750,["terminal"]=10734982144,["terminal-square"]=10734981995,["text-cursor"]=10734982395,["text-cursor-input"]=10734982297,["thermometer"]=10734983134,["thermometer-snowflake"]=10734982571,["thermometer-sun"]=10734982771,["thumbs-down"]=10734983359,["thumbs-up"]=10734983629,["ticket"]=10734983868,["timer"]=10734984606,["timer-off"]=10734984138,["timer-reset"]=10734984355,["toggle-left"]=10734984834,["toggle-right"]=10734985040,["tornado"]=10734985247,["toy-brick"]=10747361919,["train"]=10747362105,["trash"]=10747362393,["trash-2"]=10747362241,["tree-deciduous"]=10747362534,["tree-pine"]=10747362748,["trees"]=10747363016,["trending-down"]=10747363205,["trending-up"]=10747363465,["triangle"]=10747363621,["trophy"]=10747363809,["truck"]=10747364031,["tv"]=10747364593,["tv-2"]=10747364302,["type"]=10747364761,["umbrella"]=10747364971,["underline"]=10747365191,["undo"]=10747365484,["undo-2"]=10747365359,["unlink"]=10747365771,["unlink-2"]=10747397871,["unlock"]=10747366027,["upload"]=10747366434,["upload-cloud"]=10747366266,["usb"]=10747366606,["user"]=10747373176,["user-check"]=10747371901,["user-cog"]=10747372167,["user-minus"]=10747372346,["user-plus"]=10747372702,["user-x"]=10747372992,["users"]=10747373426,["utensils"]=10747373821,["utensils-crossed"]=10747373629,["venetian-mask"]=10747374003,["verified"]=10747374131,["vibrate"]=10747374489,["vibrate-off"]=10747374269,["video"]=10747374938,["video-off"]=10747374721,["view"]=10747375132,["voicemail"]=10747375281,["volume"]=10747376008,["volume-1"]=10747375450,["volume-2"]=10747375679,["volume-x"]=10747375880,["wallet"]=10747376205,["wand"]=10747376565,["wand-2"]=10747376349,["watch"]=10747376722,["waves"]=10747376931,["webcam"]=10747381992,["wifi"]=10747382504,["wifi-off"]=10747382268,["wind"]=10747382750,["wrap-text"]=10747383065,["wrench"]=10747383470,["x"]=10747384394,["x-circle"]=10747383819,["x-octagon"]=10747384037,["x-square"]=10747384217,["zoom-in"]=10747384552,["zoom-out"]=10747384679}
 
 local function GetIcon(icon)
@@ -406,9 +386,6 @@ function WindUI:AddIcons(map)
 	end
 end
 
---------------------------------------------------------------------------
--- 主题 (17 套)
---------------------------------------------------------------------------
 local function RGB(r, g, b) return Color3.fromRGB(r, g, b) end
 local WHITE, BLACK = RGB(255, 255, 255), RGB(0, 0, 0)
 
@@ -422,7 +399,6 @@ local DarkBase = {
 	Track = WHITE, TrackT = 0.84, SheenT = 0.88, NoiseT = 0.955,
 	Backdrop = BLACK, BackdropT = 0.45,
 	Success = RGB(52, 211, 153), Warning = RGB(251, 191, 36), Error = RGB(248, 113, 113),
-	-- 主题色只点缀小部件; 大面积 (选中项 / 激活卡片) 用很淡的染色
 	InnerT = 0.55, IndicatorT = 0.88, ActiveT = 0.95, SelectT = 0.88,
 	GlassShade = RGB(196, 198, 210),
 }
@@ -441,7 +417,6 @@ local LightBase = {
 	GlassShade = RGB(238, 240, 246),
 }
 
--- 实心主题色上的文字: 白字对比度够用 (>= 3.4) 时优先白字, 否则按 WCAG 对比度取更高者
 local ON_DARK = RGB(20, 22, 28)
 local function Luminance(c)
 	local function lin(v)
@@ -474,8 +449,6 @@ local function RegisterTheme(t)
 	WindUI.Themes[t.Name] = t
 end
 
--- 配色原则: 渐变两端取相邻色; 深色底为近中性炭黑, 只带一点主题色调;
--- 深色主题用偏亮的主题色, 浅色主题用更深一档的主题色以保证对比度
 for _, def in ipairs({
 	{ "Dark",     DarkBase,  { Accent = RGB(10, 132, 255),  Accent2 = RGB(94, 92, 230),   Glass = RGB(16, 18, 24) } },
 	{ "Midnight", DarkBase,  { Accent = RGB(129, 140, 248), Accent2 = RGB(167, 139, 250), Glass = RGB(12, 13, 24) } },
@@ -499,7 +472,6 @@ for _, def in ipairs({
 end
 WindUI.Theme = WindUI.Themes.Dark
 
--- 玻璃底色透明度: 主题基准 + 用户滑块 + 模糊开启时更通透
 local function GlassT(th)
 	local t = th.GlassT + (WindUI.Transparency - 0.5) * 0.6 + (WindUI.Acrylic and 0.14 or 0)
 	return math.clamp(t, 0, 0.93)
@@ -526,7 +498,6 @@ function WindUI:OnThemeChange(fn)
 	table.insert(ThemeListeners, fn)
 end
 
--- 兼容 WindUI 主题格式: { Name, Accent, Background, Outline, Text, Placeholder, Button, Icon }
 function WindUI:AddTheme(t)
 	assert(type(t) == "table" and t.Name, "AddTheme: Name required")
 	local glass = ToColor(t.Glass or t.Background, RGB(14, 16, 26))
@@ -578,14 +549,10 @@ function WindUI:Gradient(stops, props)
 	return g
 end
 
--- 本地化接口 (保留 WindUI 调用形式, 无翻译时原样显示)
 function WindUI:Localization() return { Enabled = false } end
 function WindUI:SetLanguage() end
 function WindUI:SetNotificationLower(v) self.NotificationLower = v and true or false end
 
---------------------------------------------------------------------------
--- 根 ScreenGui
---------------------------------------------------------------------------
 local function ProtectGui(gui)
 	pcall(function()
 		if syn and syn.protect_gui then syn.protect_gui(gui) end
@@ -627,13 +594,9 @@ local function GetOverlay()
 	return Overlay
 end
 
---------------------------------------------------------------------------
--- 玻璃材质组件
---------------------------------------------------------------------------
 local ASSET_SHADOW = "rbxassetid://8992230677"
 local ASSET_NOISE = "rbxassetid://9968344227"
 
--- 高光边缘: 静态, 光源固定在左上; 迎光一侧亮, 背光一侧只有很弱的反光
 local SPECULAR = NS({ { 0, 0.15 }, { 0.3, 0.6 }, { 0.5, 0.9 }, { 0.75, 0.85 }, { 1, 0.6 } })
 
 local function Rim(parent, transparency, thickness, rotation)
@@ -706,14 +669,11 @@ local function Mix(a, b, t)
 	return Color3.new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t)
 end
 
--- 标题文字渐变: 正文色 -> 偏主题色
 local function TitleSequence(th)
 	th = th or WindUI.Theme
 	return CS({ { 0, th.Text }, { 1, Mix(th.Text, th.Accent, 0.45) } })
 end
 
--- AbsolutePosition / AbsoluteSize 是经过所有祖先 UIScale 缩放后的屏幕像素,
--- 换算回本地偏移时要除以这个累计缩放
 local function EffectiveScale(gui)
 	local s = 1
 	local node = gui
@@ -725,12 +685,7 @@ local function EffectiveScale(gui)
 	return math.max(s, 0.01)
 end
 
--- 让 frame 的高度跟随 source 的实际高度 (source 为其内部的 AutomaticSize 内容框)。
--- 铺满型子元素 (Size.Y 带比例) 不能放进 AutomaticSize 容器: 它的高度取自容器自身,
--- 带正偏移时每次重算都会把容器再撑高一截 (无限拉长)。外层改为固定高度后就安全了。
 local function FollowHeight(frame, source, extra)
-	-- 缩放动画期间每帧都会触发, 所以这里要便宜: 用 frame 自身 "屏幕高度 / 本地高度"
-	-- 得到累计缩放, 不必逐层向上查找 UIScale
 	local function update()
 		local cur = frame.Size
 		local abs = source.AbsoluteSize.Y
@@ -740,7 +695,7 @@ local function FollowHeight(frame, source, extra)
 		else
 			s = EffectiveScale(source)
 		end
-		-- 窗口缩到几乎看不见时不更新, 等动画回来再算
+
 		if s < 0.05 or abs <= 0 then return end
 		local h = abs / s + (extra or 0)
 		if math.abs(cur.Y.Offset - h) > 0.5 or cur.Y.Scale ~= 0 then
@@ -751,7 +706,6 @@ local function FollowHeight(frame, source, extra)
 	update()
 end
 
--- 点击水波纹 (fx 为裁剪层)
 local function Ripple(fx)
 	local s = EffectiveScale(fx)
 	local m = MousePos()
@@ -791,8 +745,6 @@ local function IconImage(icon, size, props)
 	return Create("ImageLabel", p)
 end
 
--- 只有真的含富文本标签时才开 RichText: 富文本排版按主字体行高排回退字体,
--- 中文里笔画偏高的字 (如 "复") 顶部会被截掉 / 压扁
 local function HasRichTag(s)
 	return type(s) == "string" and s:find("<%/?%a") ~= nil
 end
@@ -817,7 +769,6 @@ local function Text(props)
 	return label
 end
 
--- 按压 / 悬停的液态缩放
 local function PressScale(button, target)
 	local scale = Create("UIScale", { Scale = 1, Parent = target or button })
 	button.MouseButton1Down:Connect(function()
@@ -831,7 +782,6 @@ local function PressScale(button, target)
 	return scale
 end
 
--- 拖拽: began(input) / moved(input) / ended(input)
 local function OnDrag(handle, began, moved, ended)
 	handle.InputBegan:Connect(function(input)
 		if not IsClick(input) then return end
@@ -854,9 +804,6 @@ local function OnDrag(handle, began, moved, ended)
 	end)
 end
 
---------------------------------------------------------------------------
--- 真实背景模糊 (DepthOfField + 贴在镜头前的玻璃 Part)
---------------------------------------------------------------------------
 local Acrylic = { Users = 0, Saved = {} }
 
 function Acrylic.EnableDOF()
@@ -925,9 +872,6 @@ function Acrylic.Update(part, mesh, frame)
 	mesh.Scale = Vector3.new((p2 - p1).Magnitude, (p2 - p3).Magnitude, 0)
 end
 
---------------------------------------------------------------------------
--- 悬浮提示
---------------------------------------------------------------------------
 local Tooltip = {}
 function Tooltip.Get()
 	if Tooltip.Frame and Tooltip.Frame.Parent then return Tooltip.Frame end
@@ -978,9 +922,6 @@ function Tooltip.Attach(gui, text)
 	end)
 end
 
---------------------------------------------------------------------------
--- 通知
---------------------------------------------------------------------------
 local NotifyHolder
 local function GetNotifyHolder()
 	if NotifyHolder and NotifyHolder.Parent then return NotifyHolder end
@@ -1020,7 +961,7 @@ function WindUI:Notify(cfg)
 		LayoutOrder = math.floor(tick() * 10) % 1e8,
 		Parent = holder,
 	})
-	-- 卡片固定高度并跟随内容框 (光泽层 / 倒计时条贴底, 不能放进自动高度容器)
+
 	local card = Create("Frame", {
 		Name = "Card",
 		Size = UDim2.new(1, 0, 0, 60),
@@ -1139,9 +1080,6 @@ function WindUI:Notify(cfg)
 	return N
 end
 
---------------------------------------------------------------------------
--- 颜色工具
---------------------------------------------------------------------------
 local NamedColors = {
 	Red = RGB(239, 68, 68), Orange = RGB(249, 115, 22), Yellow = RGB(234, 179, 8),
 	Green = RGB(34, 197, 94), Blue = RGB(59, 130, 246), Purple = RGB(168, 85, 247),
@@ -1180,9 +1118,6 @@ local function IsLucide(icon)
 	return IconMap[name] ~= nil
 end
 
---------------------------------------------------------------------------
--- 元素宿主 (Tab / SubTab / Section / Group 共用的元素方法)
---------------------------------------------------------------------------
 local HostMethods = {}
 local HostMT = { __index = HostMethods }
 local Elements = {}
@@ -1221,9 +1156,6 @@ local function NormalizeArgs(a, b)
 	return cfg
 end
 
---------------------------------------------------------------------------
--- 元素基座: 玻璃卡片 + 标题/描述 + 右侧控件区 + 锁定遮罩
---------------------------------------------------------------------------
 local function ElementBase(host, cfg, opt)
 	opt = opt or {}
 	local window, tab = host.Window, host.Tab
@@ -1244,7 +1176,6 @@ local function ElementBase(host, cfg, opt)
 		AutomaticSize = Enum.AutomaticSize.Y,
 		LayoutOrder = host:_Order(),
 		Theme = {
-			-- Active: 开关打开等 "激活" 状态时卡片染上主题色微光
 			BackgroundColor3 = function(th)
 				if state.Active then return th.Accent end
 				return tint or th.Element
@@ -1267,8 +1198,6 @@ local function ElementBase(host, cfg, opt)
 	end)
 	List(root, 0)
 
-	-- 标题区: 外层 header 为固定高度 (跟随内部自动高度的 inner),
-	-- 覆盖层 / 图标块 / 右侧控件都挂在 header 上, 不参与自动高度计算
 	local header = Create("Frame", {
 		Name = "Header",
 		Size = UDim2.new(1, 0, 0, 44),
@@ -1288,7 +1217,6 @@ local function ElementBase(host, cfg, opt)
 	Create("Frame", { Name = "MinHeight", Size = UDim2.new(0, 0, 0, opt.MinHeight or 18), BackgroundTransparency = 1, Parent = inner })
 	FollowHeight(header, inner)
 
-	-- 特效层 (水波纹 / 悬停柔光), 铺满标题区并裁剪, 位于文字下方
 	local fx = Create("Frame", {
 		Name = "FX",
 		Size = UDim2.new(1, 0, 1, 0),
@@ -1303,7 +1231,6 @@ local function ElementBase(host, cfg, opt)
 	local iconImg
 	if iconSrc and GetIcon(iconSrc) then
 		if IsLucide(iconSrc) then
-			-- iOS 设置页风格的彩色图标块
 			local chipColor = ResolveColor(cfg.IconColor)
 			local chip = Create("Frame", {
 				Name = "IconChip",
@@ -1444,7 +1371,6 @@ local function ElementBase(host, cfg, opt)
 		Restyle(stroke, 4)
 	end)
 
-	-- 锁定遮罩
 	local lock = Create("TextButton", {
 		Name = "Lock",
 		Text = "",
@@ -1577,7 +1503,6 @@ local function Finalize(E, cfg, host)
 	return E
 end
 
--- 展开区 (下拉菜单 / 调色板 / 文本域 ...)
 local function MakeBody(root, autoSize)
 	local body = Create("Frame", {
 		Name = "Body",
@@ -1612,9 +1537,6 @@ local function AccentFill(parent, props)
 	return f, g
 end
 
---------------------------------------------------------------------------
--- Toggle / Checkbox
---------------------------------------------------------------------------
 function Elements.Toggle(host, cfg)
 	local checkbox = cfg.Type == "Checkbox"
 	local E, B = ElementBase(host, cfg, { Type = "Toggle", Right = checkbox and 26 or 48, Clickable = true })
@@ -1716,9 +1638,6 @@ function Elements.Toggle(host, cfg)
 	return Finalize(E, cfg, host)
 end
 
---------------------------------------------------------------------------
--- Slider
---------------------------------------------------------------------------
 function Elements.Slider(host, cfg)
 	local v = cfg.Value
 	local min, max, def
@@ -1918,9 +1837,6 @@ function Elements.Slider(host, cfg)
 	return Finalize(E, cfg, host)
 end
 
---------------------------------------------------------------------------
--- Dropdown (单选 / 多选 / 搜索)
---------------------------------------------------------------------------
 local function ItemKey(item)
 	if type(item) == "table" then return tostring(item.Title or item.Name or item.Value or "") end
 	return tostring(item)
@@ -2214,9 +2130,6 @@ function Elements.Dropdown(host, cfg)
 	return Finalize(E, cfg, host)
 end
 
---------------------------------------------------------------------------
--- Input / Textarea
---------------------------------------------------------------------------
 function Elements.Input(host, cfg)
 	local area = cfg.Type == "Textarea"
 	local E, B = ElementBase(host, cfg, { Type = "Input", Right = area and 0 or (cfg.Width or 180) })
@@ -2310,9 +2223,6 @@ function Elements.Input(host, cfg)
 	return Finalize(E, cfg, host)
 end
 
---------------------------------------------------------------------------
--- Keybind
---------------------------------------------------------------------------
 local function KeyName(k)
 	if typeof(k) == "EnumItem" then return k.Name end
 	if type(k) == "string" and k ~= "" then return k end
@@ -2397,9 +2307,6 @@ function Elements.Keybind(host, cfg)
 	return Finalize(E, cfg, host)
 end
 
---------------------------------------------------------------------------
--- Colorpicker (SV 面板 + 色相条 + 透明度条 + HEX)
---------------------------------------------------------------------------
 local RAINBOW = (function()
 	local pts = {}
 	for i = 0, 6 do table.insert(pts, { i / 6, Color3.fromHSV((i % 6) / 6, 1, 1) }) end
@@ -2606,9 +2513,6 @@ function Elements.Colorpicker(host, cfg)
 	return Finalize(E, cfg, host)
 end
 
---------------------------------------------------------------------------
--- Button
---------------------------------------------------------------------------
 function Elements.Button(host, cfg)
 	local E, B = ElementBase(host, cfg, { Type = "Button", Right = 22, Clickable = true })
 	local arrow = IconImage(cfg.RightIcon or "chevron-right", 18, {
@@ -2626,9 +2530,6 @@ function Elements.Button(host, cfg)
 	return Finalize(E, cfg, host)
 end
 
---------------------------------------------------------------------------
--- Paragraph (可带图片 / 缩略图 / 按钮组)
---------------------------------------------------------------------------
 local function PillButton(parent, b, order)
 	local primary = b.Variant ~= "Secondary" and b.Variant ~= "Tertiary"
 	local btn = Create("TextButton", {
@@ -2639,7 +2540,6 @@ local function PillButton(parent, b, order)
 		AutomaticSize = Enum.AutomaticSize.X,
 		LayoutOrder = order or 1,
 		Theme = {
-			-- 主按钮底色为白, 由子级渐变上色
 			BackgroundColor3 = primary and function() return WHITE end or "Element",
 			BackgroundTransparency = function(th)
 				if b.Variant == "Tertiary" then return 1 end
@@ -2705,9 +2605,6 @@ function Elements.Paragraph(host, cfg)
 	return Finalize(E, cfg, host)
 end
 
---------------------------------------------------------------------------
--- Code
---------------------------------------------------------------------------
 function Elements.Code(host, cfg)
 	cfg.Title = cfg.Title or "Code"
 	local E, B = ElementBase(host, cfg, { Type = "Code", Right = 30, ControlHeight = 30 })
@@ -2759,9 +2656,6 @@ function Elements.Code(host, cfg)
 	return Finalize(E, cfg, host)
 end
 
---------------------------------------------------------------------------
--- ProgressBar
---------------------------------------------------------------------------
 function Elements.ProgressBar(host, cfg)
 	local v = cfg.Value
 	local min, max, cur
@@ -2808,9 +2702,6 @@ function Elements.ProgressBar(host, cfg)
 	return Finalize(E, cfg, host)
 end
 
---------------------------------------------------------------------------
--- 简单元素: Label / Divider / Space / Image
---------------------------------------------------------------------------
 local function SimpleObject(host, frame, kind)
 	local O = { __type = kind, Type = kind, ElementFrame = frame }
 	function O:Destroy() frame:Destroy() end
@@ -2893,9 +2784,6 @@ function HostMethods:Image(cfg)
 	return O
 end
 
---------------------------------------------------------------------------
--- 元素方法注册 (WindUI 名称 + Fluent / meyyUI 风格别名)
---------------------------------------------------------------------------
 local function RegisterElement(name, ctor, aliases)
 	local fn = function(self, a, b)
 		return ctor(self, NormalizeArgs(a, b))
@@ -2928,9 +2816,6 @@ HostMethods.CreateLabel = HostMethods.Label
 HostMethods.AddDivider = HostMethods.Divider
 HostMethods.AddSpace = HostMethods.Space
 
---------------------------------------------------------------------------
--- Section (可折叠, Box = true 时带玻璃底板)
---------------------------------------------------------------------------
 function HostMethods:Section(a, b)
 	local cfg = type(a) == "string" and { Title = a } or NormalizeArgs(a, b)
 	local window, tab = self.Window, self.Tab
@@ -3117,9 +3002,6 @@ end
 HostMethods.AddSection = HostMethods.Section
 HostMethods.CreateSection = HostMethods.Section
 
---------------------------------------------------------------------------
--- Group (横向并排)
---------------------------------------------------------------------------
 function HostMethods:Group()
 	local frame = Create("Frame", {
 		Name = "Group",
@@ -3145,10 +3027,6 @@ function HostMethods:Group()
 	return G
 end
 
---------------------------------------------------------------------------
--- 窗口
---------------------------------------------------------------------------
--- 把 EnumItem / "RightShift" 之类的字符串转成 Enum.KeyCode; 无效值 / "None" / false 返回 nil (= 不绑定快捷键)
 function WindUI.ParseKey(k)
 	if typeof(k) == "EnumItem" then return k end
 	if type(k) == "string" and k ~= "" then
@@ -3172,7 +3050,6 @@ WindUI.Strings = {
 local TOPBAR = 52
 local SUBBAR = 40
 
--- 通用对话框 (窗口内 Dialog / 全屏 Popup 共用)
 local function ShowDialog(parent, cfg, z, radius)
 	z = z or 60
 	local D = { Closed = false }
@@ -3193,7 +3070,7 @@ local function ShowDialog(parent, cfg, z, radius)
 		Theme = { BackgroundColor3 = "Backdrop" },
 		Parent = layer,
 	})
-	-- 窗口内对话框: 遮罩跟窗口一样圆角 (窗口不再用 CanvasGroup 裁剪)
+
 	if radius then Corner(radius, backdrop) end
 	local card = Create("CanvasGroup", {
 		Name = "Dialog",
@@ -3318,13 +3195,13 @@ function WindUI:CreateWindow(cfg)
 		Resizable = cfg.Resizable ~= false,
 		MinSize = cfg.MinSize or Vector2.new(460, 340),
 		MaxSize = cfg.MaxSize or Vector2.new(1200, 860),
-		ToggleKey = WindUI.ParseKey(cfg.ToggleKey), -- 默认不绑定快捷键 (nil); 需要时传 ToggleKey = Enum.KeyCode.X
+		ToggleKey = WindUI.ParseKey(cfg.ToggleKey),
 		SideBarWidth = cfg.SideBarWidth or 190,
 		UIElements = {},
 		_open = {}, _close = {}, _destroy = {}, _conns = {},
 		_sideOrder = 0,
 	}, WindowMT)
-	-- 侧边栏里标签 / 分隔线 / 分组按创建顺序排列
+
 	local function NextSideOrder()
 		W._sideOrder = W._sideOrder + 1
 		return W._sideOrder
@@ -3353,8 +3230,7 @@ function WindUI:CreateWindow(cfg)
 		BackgroundTransparency = 1,
 		Parent = root,
 	})
-	-- 动画只缩放不含文字的玻璃外壳 (shell); 内容层 (canvas) 不在缩放节点下, 动画期间隐藏。
-	-- 缩放会让所有文字每帧按新像素尺寸重新排版 / 光栅化, 内容一多就掉帧; 平移则很便宜。
+
 	local shell = Create("Frame", {
 		Name = "Shell",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -3368,7 +3244,6 @@ function WindUI:CreateWindow(cfg)
 	local shadow = Shadow(shell, 110, 0)
 	Bind(shadow, { ImageTransparency = function(t) return W.Closed and 1 or t.ShadowT end })
 
-	-- 内容层: 普通 Frame (不用 CanvasGroup, 它每次变化都要整窗重绘贴图)
 	local canvas = Create("Frame", {
 		Name = "Canvas",
 		Size = UDim2.new(1, 0, 1, 0),
@@ -3385,7 +3260,6 @@ function WindUI:CreateWindow(cfg)
 	W.UIElements.Canvas = canvas
 	W.UIElements.Shell = shell
 
-	-- 玻璃分层 (都在 shell 里, 没有文字)
 	local bgImage = Create("ImageLabel", {
 		Name = "BackgroundImage",
 		Size = UDim2.new(1, 0, 1, 0),
@@ -3407,7 +3281,7 @@ function WindUI:CreateWindow(cfg)
 		Parent = shell,
 	})
 	Corner(R, base)
-	-- 纵向明暗: 顶部亮、底部略暗, 玻璃更有厚度
+
 	local shade = Create("UIGradient", { Rotation = 90, Parent = base })
 	Bind(shade, { Color = function(t) return CS({ { 0, WHITE }, { 1, t.GlassShade } }) end })
 
@@ -3423,7 +3297,6 @@ function WindUI:CreateWindow(cfg)
 	})
 	Corner(R - 1, rimFrame)
 	Rim(rimFrame, "StrokeT", 1.2)
-	-- 高光边内侧再压一道暗线, 形成玻璃边缘的折射厚度
 	local innerEdge = Create("Frame", {
 		Name = "InnerEdge",
 		Position = UDim2.new(0, 2, 0, 2),
@@ -3435,9 +3308,6 @@ function WindUI:CreateWindow(cfg)
 	Corner(R - 2, innerEdge)
 	Create("UIStroke", { Color = BLACK, Thickness = 1, Theme = { Transparency = "InnerT" }, Parent = innerEdge })
 
-	------------------------------------------------------------------
-	-- 顶栏
-	------------------------------------------------------------------
 	local topbar = Create("Frame", {
 		Name = "Topbar",
 		Size = UDim2.new(1, 0, 0, TOPBAR),
@@ -3458,7 +3328,6 @@ function WindUI:CreateWindow(cfg)
 	local windowIcon
 	if cfg.Icon and GetIcon(cfg.Icon) then
 		if IsLucide(cfg.Icon) and cfg.IconThemed ~= false then
-			-- 主题色渐变图标块
 			local chip = Create("Frame", {
 				Name = "IconChip",
 				Size = UDim2.new(0, 30, 0, 30),
@@ -3592,9 +3461,6 @@ function WindUI:CreateWindow(cfg)
 		return b
 	end
 
-	------------------------------------------------------------------
-	-- 侧边栏
-	------------------------------------------------------------------
 	local sidebar = Create("Frame", {
 		Name = "Sidebar",
 		Position = UDim2.new(0, 10, 0, TOPBAR),
@@ -3699,7 +3565,6 @@ function WindUI:CreateWindow(cfg)
 		Parent = tabScroll,
 	})
 	Corner(10, indicator)
-	-- 中性玻璃胶囊 (浅色主题为白色浮起块), 主题色只留给左侧竖条和图标
 	Rim(indicator, function(t) return math.max(t.ElementStrokeT - 0.3, 0) end)
 	Sheen(indicator, 10, 3)
 	local indBar = AccentFill(indicator, {
@@ -3721,7 +3586,6 @@ function WindUI:CreateWindow(cfg)
 	List(tabHolder, 4)
 	W.UIElements.TabHolder = tabHolder
 
-	-- 液态指示器: 上下边缘用不同速度的弹簧, 移动时拉长再收拢
 	local P = { Top = 0, Bottom = 0 }
 	SpringHooks[P] = function(p)
 		indicator.Position = UDim2.new(0, 0, 0, p.Top)
@@ -3762,9 +3626,6 @@ function WindUI:CreateWindow(cfg)
 		task.defer(function() W:_MoveIndicator(false) end)
 	end)
 
-	------------------------------------------------------------------
-	-- 内容区
-	------------------------------------------------------------------
 	local showTitle = cfg.ShowTabTitle ~= false
 	local headerH = showTitle and 40 or 0
 	local content = Create("Frame", {
@@ -3791,7 +3652,6 @@ function WindUI:CreateWindow(cfg)
 	})
 	Bind(Create("UIGradient", { Parent = pageTitle }), { Color = TitleSequence })
 
-	-- 切换标签时一道斜向流光扫过内容区
 	local function Sweep()
 		local clip = Create("Frame", {
 			Name = "Sweep",
@@ -3828,9 +3688,6 @@ function WindUI:CreateWindow(cfg)
 		Parent = content,
 	})
 
-	------------------------------------------------------------------
-	-- 拖动 / 缩放
-	------------------------------------------------------------------
 	local dragStart, startPos
 	OnDrag(topbar, function(input)
 		if W.IsFullscreen then return false end
@@ -3880,16 +3737,12 @@ function WindUI:CreateWindow(cfg)
 		W.Size = root.Size
 	end)
 
-------------------------------------------------------------------
-    -- 打开按钮 (隐藏后显示, 可拖动)
-    ------------------------------------------------------------------
     local openCfg = {
         Title = W.Title, Icon = cfg.Icon or "layers", Enabled = true, OnlyMobile = false,
         OnlyIcon = false, Draggable = true, StrokeThickness = 2, CornerRadius = UDim.new(1, 0),
     }
     for k, v in pairs(cfg.OpenButton or {}) do openCfg[k] = v end
     local openBtn
-    -- 悬浮按钮单独一个忽略顶栏留白的 ScreenGui, 坐标从屏幕最顶端算起
     local openGui = NewScreenGui("LiquidGlass_OpenButton", 10005, true)
     W.OpenButtonGui = openGui
     local function BuildOpenButton()
@@ -3912,8 +3765,7 @@ function WindUI:CreateWindow(cfg)
             Parent = openGui,
         })
         Create("UICorner", { CornerRadius = o.CornerRadius or UDim.new(1, 0), Parent = openBtn })
-        
-        -- ปรับขอบให้เป็นสีเข้มสไตล์ Maru Hub แทนขอบรุ้ง
+
         local stroke = Create("UIStroke", {
             ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
             Thickness = 1.5,
@@ -3924,7 +3776,6 @@ function WindUI:CreateWindow(cfg)
         Padding(0, 0, 12, 12, openBtn)
         List(openBtn, 8, true, { VerticalAlignment = Enum.VerticalAlignment.Center })
 
-        -- 1. ไอคอนด้านซ้าย
         if GetIcon(o.Icon) then
             IconImage(o.Icon, 18, {
                 LayoutOrder = 1, ZIndex = 101,
@@ -3933,7 +3784,6 @@ function WindUI:CreateWindow(cfg)
             })
         end
 
-        -- 2. ข้อความชื่อ Hub ตรงกลาง
         if not o.OnlyIcon then
             Text({
                 Text = o.Title or W.Title, 
@@ -3947,7 +3797,6 @@ function WindUI:CreateWindow(cfg)
             })
         end
 
-        -- 3. จุดสถานะสีเขียว (Status Dot) ทางขวา
         local dotWrapper = Create("Frame", {
             Name = "StatusDotWrapper",
             Size = UDim2.new(0, 22, 0, 22),
@@ -3997,23 +3846,17 @@ function WindUI:CreateWindow(cfg)
     end
     BuildOpenButton()
 
-	------------------------------------------------------------------
-	-- 窗口方法
-	------------------------------------------------------------------
 	local hintShown = false
 	local animToken = 0
 
-	-- 悬浮按钮中心相对窗口中心的偏移 (窗口本地坐标); 最小化时窗口缩进按钮, 打开时从按钮弹出
 	local function BubbleOffset()
 		if not (openBtn and openBtn.Visible) then return nil end
 		local gs = openGui.AbsoluteSize
-		-- 图层刚创建时可能还没算出尺寸, 退回用视口尺寸 (悬浮按钮图层本就覆盖整个视口)
 		if gs.X <= 0 and workspace.CurrentCamera then gs = workspace.CurrentCamera.ViewportSize end
 		local rs = root.AbsoluteSize
 		if gs.X <= 0 or rs.X <= 0 then return nil end
 		local p = openBtn.Position
 		local inset = GetInset()
-		-- 悬浮按钮图层覆盖顶栏, 主界面不覆盖, 换算到主界面坐标
 		local bx = gs.X * p.X.Scale + p.X.Offset - inset.X
 		local by = gs.Y * p.Y.Scale + p.Y.Offset + 22 - inset.Y
 		local rp = root.AbsolutePosition
@@ -4021,7 +3864,6 @@ function WindUI:CreateWindow(cfg)
 		return (bx - (rp.X + rs.X / 2)) / s, (by - (rp.Y + rs.Y / 2)) / s
 	end
 
-	-- 动画只用 UIScale 缩放 + 位移, 不做整体透明度渐变 (那需要 CanvasGroup, 代价高)
 	function W:Open()
 		if W.Destroyed then return end
 		animToken = animToken + 1
@@ -4031,7 +3873,6 @@ function WindUI:CreateWindow(cfg)
 		end
 		W.Closed = false
 		root.Visible = true
-		-- 内容等外壳展开到 85% 再显示 (见 _Step)
 		if not canvas.Visible then W._reveal = true end
 		Spring(animScale, { Scale = 1 }, 3, 0.7)
 		Spring(scaler, { Position = UDim2.new(0.5, 0, 0.5, 0) }, 3, 0.85)
@@ -4045,7 +3886,6 @@ function WindUI:CreateWindow(cfg)
 		W.Closed = true
 		animToken = animToken + 1
 		local my = animToken
-		-- 先藏起内容, 只让空的玻璃外壳缩进悬浮按钮
 		W._reveal = false
 		canvas.Visible = false
 		local bubble = ShouldShowOpenButton() and openBtn
@@ -4281,7 +4121,6 @@ function WindUI:CreateWindow(cfg)
 		return { Destroy = function() holder:Destroy() end }
 	end
 
-	-- 侧边栏分组 (Window:Section)
 	function W:Section(s)
 		s = type(s) == "string" and { Title = s } or s or {}
 		local order = NextSideOrder()
@@ -4352,9 +4191,6 @@ function WindUI:CreateWindow(cfg)
 		return SS
 	end
 
-	------------------------------------------------------------------
-	-- Tab
-	------------------------------------------------------------------
 	function W:Tab(a, b, parentContainer)
 		local tcfg = NormalizeArgs(a, b)
 		local index = #W.Tabs + 1
@@ -4446,7 +4282,6 @@ function WindUI:CreateWindow(cfg)
 		end
 		tab._Restyle = restyleButton
 
-		-- 内容页 (含 meyyUI 风格的固定子标签栏)
 		local tabFrame = Create("Frame", {
 			Name = "TabPage",
 			Size = UDim2.new(1, 0, 1, 0),
@@ -4534,7 +4369,6 @@ function WindUI:CreateWindow(cfg)
 		if W.SelectedTab == tab then pageTitle.Text = tab.Title end
 	end
 
-	-- 搜索: 过滤标签 + 当前标签下的元素
 	function W:_Search(q)
 		q = (q or ""):lower()
 		for _, tab in ipairs(W.Tabs) do
@@ -4559,9 +4393,6 @@ function WindUI:CreateWindow(cfg)
 		searchBox:GetPropertyChangedSignal("Text"):Connect(function() W:_Search(searchBox.Text) end)
 	end
 
-	------------------------------------------------------------------
-	-- 背景模糊
-	------------------------------------------------------------------
 	function W:_SetAcrylic(on)
 		if on and not W._blurPart and not W.Destroyed then
 			local ok = pcall(function()
@@ -4581,14 +4412,10 @@ function WindUI:CreateWindow(cfg)
 		end
 	end
 
-	------------------------------------------------------------------
-	-- 每帧: 内容显现 / 高光跟随鼠标 / 模糊跟随
-	------------------------------------------------------------------
 	function W:_Step(dt)
 		if W.Destroyed then return end
 		local visible = root.Visible and not W.Closed
 		if visible then
-			-- 外壳快展开完时显示内容, 再做一个只平移的小入场 (平移不触发文字重排)
 			if W._reveal and animScale.Scale >= 0.85 then
 				W._reveal = false
 				Set(canvas, { Position = UDim2.new(0, 0, 0, 8) })
@@ -4605,9 +4432,6 @@ function WindUI:CreateWindow(cfg)
 		end
 	end
 
-	------------------------------------------------------------------
-	-- 顶栏按钮
-	------------------------------------------------------------------
 	local closeFn = function()
 		W:Dialog({
 			Title = WindUI.Strings.CloseTitle,
@@ -4637,7 +4461,6 @@ function WindUI:CreateWindow(cfg)
 
 	W.ConfigManager = WindUI._NewConfigManager(W)
 
-	-- 小屏自适应缩放 + 居中
 	task.defer(function()
 		local vp = gui.AbsoluteSize
 		if (vp.X <= 0 or vp.Y <= 0) and workspace.CurrentCamera then vp = workspace.CurrentCamera.ViewportSize end
@@ -4673,9 +4496,6 @@ function WindUI:Destroy()
 	self.Unloaded = true
 end
 
---------------------------------------------------------------------------
--- Tab 方法 + SubTab (meyyUI 效果)
---------------------------------------------------------------------------
 function TabMethods:Select()
 	self.Window:SelectTab(self)
 end
@@ -4706,8 +4526,6 @@ function TabMethods:ScrollToTop()
 	Spring(self.UIElements.Page, { CanvasPosition = Vector2.new(0, 0) }, 3, 1)
 end
 
--- 子标签栏固定在内容区顶部 (不随页面滚动); 添加第一个子标签时页面整体下移让位;
--- 所有子页面共用一个容器叠放在页面最上方, 只显示当前选中的那个
 function TabMethods:SubTab(a, b)
 	local cfg = NormalizeArgs(a, b)
 	local tab = self
@@ -4788,7 +4606,7 @@ function TabMethods:SubTab(a, b)
 		Theme = { TextColor3 = function(t) return sub.Selected and t.OnAccent or t.Text end },
 		Parent = btn,
 	})
-	-- 注意: 不能用 sub.Button 作字段名, 会盖住 HostMethods.Button (控件方法)
+
 	sub.UIElements = { Button = btn, Page = subPage }
 
 	local function restyle(s)
@@ -4833,9 +4651,6 @@ function TabMethods:SelectSubTab(i)
 	if s then s:Select() end
 end
 
---------------------------------------------------------------------------
--- 配置系统 (Window.ConfigManager)
---------------------------------------------------------------------------
 local function Sanitize(name)
 	return (tostring(name):gsub("[^%w%-_ ]", "_"))
 end
@@ -4958,9 +4773,6 @@ function WindowMethods:SetCurrentConfig(C)
 	self.CurrentConfig = C
 end
 
---------------------------------------------------------------------------
--- 内置设置页: 主题 / 透明度 / 模糊 / 缩放 / 快捷键 / 配置管理
---------------------------------------------------------------------------
 function WindowMethods:CreateSettingsTab(opts)
 	opts = opts or {}
 	local W = self
@@ -5051,9 +4863,6 @@ function WindowMethods:CreateSettingsTab(opts)
 	return tab
 end
 
---------------------------------------------------------------------------
--- 主循环
---------------------------------------------------------------------------
 Connect(RunService.RenderStepped, function(dt)
 	StepSprings(dt)
 	local wins = WindUI.Windows
