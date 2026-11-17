@@ -3880,95 +3880,122 @@ function WindUI:CreateWindow(cfg)
 		W.Size = root.Size
 	end)
 
-	------------------------------------------------------------------
-	-- 打开按钮 (隐藏后显示, 可拖动)
-	------------------------------------------------------------------
-	local openCfg = {
-		Title = W.Title, Icon = cfg.Icon or "layers", Enabled = true, OnlyMobile = false,
-		OnlyIcon = false, Draggable = true, StrokeThickness = 2, CornerRadius = UDim.new(1, 0),
-	}
-	for k, v in pairs(cfg.OpenButton or {}) do openCfg[k] = v end
-	local openBtn
-	-- 悬浮按钮单独一个忽略顶栏留白的 ScreenGui, 坐标从屏幕最顶端算起
-	local openGui = NewScreenGui("LiquidGlass_OpenButton", 10005, true)
-	W.OpenButtonGui = openGui
-	local function BuildOpenButton()
-		if openBtn then openBtn:Destroy() end
-		local o = openCfg
-		openBtn = Create("TextButton", {
-			Name = "OpenButton",
-			Text = "",
-			AutoButtonColor = false,
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = o.Position or UDim2.new(0.5, 0, 0, 6),
-			Size = UDim2.new(0, 0, 0, 44),
-			AutomaticSize = Enum.AutomaticSize.X,
-			Visible = false,
-			ZIndex = 100,
-			Theme = {
-				BackgroundColor3 = "Glass",
-				BackgroundTransparency = function(t) return math.min(GlassT(t), 0.2) end,
-			},
-			Parent = openGui,
-		})
-		Create("UICorner", { CornerRadius = o.CornerRadius or UDim.new(1, 0), Parent = openBtn })
-		local stroke = Create("UIStroke", {
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-			Thickness = o.StrokeThickness or 2,
-			Color = WHITE,
-			Parent = openBtn,
-		})
-		local g = Create("UIGradient", { Parent = stroke })
-		if typeof(o.Color) == "ColorSequence" then
-			g.Color = o.Color
-		elseif type(o.Color) == "table" and o.Color.Color then
-			g.Color = o.Color.Color
-		else
-			Bind(g, { Color = AccentSequence })
-		end
-		W._openStrokeGrad = g
-		Padding(0, 0, 14, o.OnlyIcon and 14 or 18, openBtn)
-		List(openBtn, 8, true, { VerticalAlignment = Enum.VerticalAlignment.Center })
-		if GetIcon(o.Icon) then
-			IconImage(o.Icon, 20, {
-				LayoutOrder = 1, ZIndex = 101,
-				Theme = { ImageColor3 = IsLucide(o.Icon) and "Text" or function() return WHITE end },
-				Parent = openBtn,
-			})
-		end
-		if not o.OnlyIcon then
-			Text({
-				Text = o.Title or W.Title, Font = "SemiBold", TextSize = 14, LayoutOrder = 2, ZIndex = 101,
-				Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, Parent = openBtn,
-			})
-		end
-		local scale = Create("UIScale", { Scale = 1, Parent = openBtn })
-		W._openScale = scale
-		local moved, dStart, pStart = false, nil, nil
-		OnDrag(openBtn, function(input)
-			moved = false
-			dStart, pStart = input.Position, openBtn.Position
-			Spring(scale, { Scale = 0.94 }, 6, 1)
-		end, function(input)
-			if o.Draggable == false then return end
-			local d = input.Position - dStart
-			if math.abs(d.X) + math.abs(d.Y) > 6 then moved = true end
-			if moved then
-				Spring(openBtn, {
-					Position = UDim2.new(pStart.X.Scale, pStart.X.Offset + d.X, pStart.Y.Scale, pStart.Y.Offset + d.Y),
-				}, 9, 1)
-			end
-		end, function()
-			Spring(scale, { Scale = 1 }, 4, 0.45)
-			if not moved then W:Open() end
-		end)
-	end
-	local function ShouldShowOpenButton()
-		if openCfg.Enabled == false then return false end
-		if openCfg.OnlyMobile ~= false and not IsTouch() then return false end
-		return true
-	end
-	BuildOpenButton()
+------------------------------------------------------------------
+    -- 打开按钮 (隐藏后显示, 可拖动)
+    ------------------------------------------------------------------
+    local openCfg = {
+        Title = W.Title, Icon = cfg.Icon or "layers", Enabled = true, OnlyMobile = false,
+        OnlyIcon = false, Draggable = true, StrokeThickness = 2, CornerRadius = UDim.new(1, 0),
+    }
+    for k, v in pairs(cfg.OpenButton or {}) do openCfg[k] = v end
+    local openBtn
+    -- 悬浮按钮单独一个忽略顶栏留白的 ScreenGui, 坐标从屏幕最顶端算起
+    local openGui = NewScreenGui("LiquidGlass_OpenButton", 10005, true)
+    W.OpenButtonGui = openGui
+    local function BuildOpenButton()
+        if openBtn then openBtn:Destroy() end
+        local o = openCfg
+        openBtn = Create("TextButton", {
+            Name = "OpenButton",
+            Text = "",
+            AutoButtonColor = false,
+            AnchorPoint = Vector2.new(0.5, 0),
+            Position = o.Position or UDim2.new(0.5, 0, 0, 6),
+            Size = UDim2.new(0, 0, 0, 40),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Visible = false,
+            ZIndex = 100,
+            Theme = {
+                BackgroundColor3 = "Glass",
+                BackgroundTransparency = function(t) return 0.15 end,
+            },
+            Parent = openGui,
+        })
+        Create("UICorner", { CornerRadius = o.CornerRadius or UDim.new(1, 0), Parent = openBtn })
+        
+        -- ปรับขอบให้เป็นสีเข้มสไตล์ Maru Hub แทนขอบรุ้ง
+        local stroke = Create("UIStroke", {
+            ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+            Thickness = 1.5,
+            Color = Color3.fromRGB(45, 45, 55),
+            Parent = openBtn,
+        })
+
+        Padding(0, 0, 12, 12, openBtn)
+        List(openBtn, 8, true, { VerticalAlignment = Enum.VerticalAlignment.Center })
+
+        -- 1. ไอคอนด้านซ้าย
+        if GetIcon(o.Icon) then
+            IconImage(o.Icon, 18, {
+                LayoutOrder = 1, ZIndex = 101,
+                Theme = { ImageColor3 = "Text" },
+                Parent = openBtn,
+            })
+        end
+
+        -- 2. ข้อความชื่อ Hub ตรงกลาง
+        if not o.OnlyIcon then
+            Text({
+                Text = o.Title or W.Title, 
+                Font = "SemiBold", 
+                TextSize = 13, 
+                LayoutOrder = 2, 
+                ZIndex = 101,
+                Size = UDim2.new(0, 0, 1, 0), 
+                AutomaticSize = Enum.AutomaticSize.X, 
+                Parent = openBtn,
+            })
+        end
+
+        -- 3. จุดสถานะสีเขียว (Status Dot) ทางขวา
+        local dotWrapper = Create("Frame", {
+            Name = "StatusDotWrapper",
+            Size = UDim2.new(0, 22, 0, 22),
+            BackgroundTransparency = 0.7,
+            BackgroundColor3 = Color3.fromRGB(15, 40, 25),
+            LayoutOrder = 3,
+            ZIndex = 101,
+            Parent = openBtn,
+        })
+        Create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = dotWrapper })
+
+        local greenDot = Create("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, 0.5, 0),
+            Size = UDim2.new(0, 8, 0, 8),
+            BackgroundColor3 = Color3.fromRGB(52, 211, 153),
+            ZIndex = 102,
+            Parent = dotWrapper,
+        })
+        Create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = greenDot })
+
+        local scale = Create("UIScale", { Scale = 1, Parent = openBtn })
+        W._openScale = scale
+        local moved, dStart, pStart = false, nil, nil
+        OnDrag(openBtn, function(input)
+            moved = false
+            dStart, pStart = input.Position, openBtn.Position
+            Spring(scale, { Scale = 0.94 }, 6, 1)
+        end, function(input)
+            if o.Draggable == false then return end
+            local d = input.Position - dStart
+            if math.abs(d.X) + math.abs(d.Y) > 6 then moved = true end
+            if moved then
+                Spring(openBtn, {
+                    Position = UDim2.new(pStart.X.Scale, pStart.X.Offset + d.X, pStart.Y.Scale, pStart.Y.Offset + d.Y),
+                }, 9, 1)
+            end
+        end, function()
+            Spring(scale, { Scale = 1 }, 4, 0.45)
+            if not moved then W:Open() end
+        end)
+    end
+    local function ShouldShowOpenButton()
+        if openCfg.Enabled == false then return false end
+        if openCfg.OnlyMobile ~= false and not IsTouch() then return false end
+        return true
+    end
+    BuildOpenButton()
 
 	------------------------------------------------------------------
 	-- 窗口方法
