@@ -3298,6 +3298,134 @@ end
 local TabMT = { __index = TabMethods }
 local WindowMT = { __index = WindowMethods }
 
+function WindUI:Loading(cfg)
+	cfg = type(cfg) == "table" and cfg or {}
+	local title = cfg.Title or "Silicon Hub"
+	local duration = math.max(tonumber(cfg.Duration) or 4, 1)
+	local fog = cfg.FogColor or Color3.fromRGB(226, 232, 242)
+	local steps = cfg.Steps or { "Loading Silicon Hub", "Loading modules", "Preparing interface", "Ready" }
+
+	local gui = NewScreenGui("LiquidGlass_Loading", 10020, true)
+	local root = Create("Frame", {
+		Name = "Loading",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 1, 0),
+		Parent = gui,
+	})
+
+	local edges = {}
+	local function Edge(size, pos, anchor, rotation)
+		local f = Create("Frame", {
+			BorderSizePixel = 0,
+			BackgroundColor3 = fog,
+			BackgroundTransparency = 1,
+			AnchorPoint = anchor,
+			Position = pos,
+			Size = size,
+			Parent = root,
+		})
+		Create("UIGradient", {
+			Rotation = rotation,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.05),
+				NumberSequenceKeypoint.new(0.45, 0.6),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Parent = f,
+		})
+		table.insert(edges, f)
+	end
+	Edge(UDim2.new(0.3, 0, 1, 0), UDim2.new(0, 0, 0, 0), Vector2.new(0, 0), 0)
+	Edge(UDim2.new(0.3, 0, 1, 0), UDim2.new(1, 0, 0, 0), Vector2.new(1, 0), 180)
+	Edge(UDim2.new(1, 0, 0.3, 0), UDim2.new(0, 0, 0, 0), Vector2.new(0, 0), 90)
+	Edge(UDim2.new(1, 0, 0.3, 0), UDim2.new(0, 0, 1, 0), Vector2.new(0, 1), 270)
+
+	local center = Create("Frame", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
+		Size = UDim2.new(0, 420, 0, 110),
+		Parent = root,
+	})
+	local italic
+	pcall(function()
+		italic = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Regular, Enum.FontStyle.Italic)
+	end)
+	local titleLabel = Create("TextLabel", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 52),
+		Text = title,
+		TextSize = 40,
+		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextTransparency = 1,
+		TextStrokeColor3 = Color3.fromRGB(20, 24, 34),
+		TextStrokeTransparency = 1,
+		MaxVisibleGraphemes = 0,
+		Parent = center,
+	})
+	if italic then titleLabel.FontFace = italic else titleLabel.Font = Enum.Font.Garamond end
+	local status = Create("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 0, 0, 56),
+		Size = UDim2.new(1, 0, 0, 16),
+		Text = steps[1] or "",
+		TextSize = 13,
+		Font = Enum.Font.Gotham,
+		TextColor3 = Color3.fromRGB(235, 238, 245),
+		TextTransparency = 1,
+		TextStrokeColor3 = Color3.fromRGB(20, 24, 34),
+		TextStrokeTransparency = 1,
+		Parent = center,
+	})
+	local track = Create("Frame", {
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 82),
+		Size = UDim2.new(0, 180, 0, 2),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 1,
+		Parent = center,
+	})
+	Create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = track })
+	local fill = Create("Frame", {
+		BorderSizePixel = 0,
+		Size = UDim2.new(0, 0, 1, 0),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 1,
+		Parent = track,
+	})
+	Create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = fill })
+
+	for _, e in ipairs(edges) do Tween(e, 0.6, { BackgroundTransparency = 0 }) end
+	Tween(titleLabel, 0.6, { TextTransparency = 0, TextStrokeTransparency = 0.75 })
+	Tween(status, 0.6, { TextTransparency = 0.15, TextStrokeTransparency = 0.85 })
+	Tween(track, 0.6, { BackgroundTransparency = 0.75 })
+	Tween(fill, 0.6, { BackgroundTransparency = 0 })
+
+	local letters = utf8.len(title) or #title
+	local typeTime = math.min(duration * 0.35, 1.4)
+	for i = 1, letters do
+		titleLabel.MaxVisibleGraphemes = i
+		task.wait(typeTime / letters)
+	end
+	titleLabel.MaxVisibleGraphemes = -1
+	local barTime = duration - typeTime
+	for i, text in ipairs(steps) do
+		status.Text = text
+		Tween(fill, TweenInfo.new(barTime / #steps, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Size = UDim2.new(i / #steps, 0, 1, 0) })
+		task.wait(barTime / #steps)
+	end
+
+	for _, e in ipairs(edges) do Tween(e, 0.5, { BackgroundTransparency = 1 }) end
+	Tween(titleLabel, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1 })
+	Tween(status, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1 })
+	Tween(track, 0.5, { BackgroundTransparency = 1 })
+	Tween(fill, 0.5, { BackgroundTransparency = 1 })
+	task.wait(0.55)
+	gui:Destroy()
+end
+
 function WindUI:CreateWindow(cfg)
 	cfg = cfg or {}
 	if cfg.SidebarImage == nil then cfg.SidebarImage = self:GetLogo() end
@@ -4013,7 +4141,83 @@ function WindUI:CreateWindow(cfg)
             if not moved then W:Open() end
         end)
     end
+
+    local toggleCfg = { Enabled = true, Size = 46, Position = UDim2.new(0, 18, 0.5, -23) }
+    if type(cfg.ToggleButton) == "table" then
+        for k, v in pairs(cfg.ToggleButton) do toggleCfg[k] = v end
+    elseif cfg.ToggleButton == false then
+        toggleCfg.Enabled = false
+    end
+    local toggleBtn
+    if toggleCfg.Enabled ~= false then
+        local sz = toggleCfg.Size
+        toggleBtn = Create("ImageButton", {
+            Name = "ToggleButton",
+            AutoButtonColor = false,
+            Image = "",
+            Position = toggleCfg.Position,
+            Size = UDim2.fromOffset(sz, sz),
+            Visible = false,
+            ZIndex = 110,
+            Theme = {
+                BackgroundColor3 = "Glass",
+                BackgroundTransparency = function() return 0.1 end,
+            },
+            Parent = openGui,
+        })
+        Create("UICorner", { CornerRadius = UDim.new(0, 12), Parent = toggleBtn })
+        Create("UIStroke", {
+            ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+            Thickness = 1.5,
+            Transparency = 0.35,
+            Theme = { Color = "Stroke" },
+            Parent = toggleBtn,
+        })
+        local logo = toggleCfg.Image or cfg.SidebarImage
+        local logoImage = logo and (GetIcon(logo) or tostring(logo)) or nil
+        if logoImage and logoImage ~= "" then
+            Create("ImageLabel", {
+                BackgroundTransparency = 1,
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.new(0.5, 0, 0.5, 0),
+                Size = UDim2.new(1, -10, 1, -10),
+                Image = logoImage,
+                ScaleType = Enum.ScaleType.Fit,
+                ZIndex = 111,
+                Parent = toggleBtn,
+            })
+        else
+            Text({
+                Text = "S",
+                Font = "Bold",
+                TextSize = 20,
+                ZIndex = 111,
+                Size = UDim2.new(1, 0, 1, 0),
+                TextXAlignment = Enum.TextXAlignment.Center,
+                Parent = toggleBtn,
+            })
+        end
+        local tScale = Create("UIScale", { Scale = 1, Parent = toggleBtn })
+        local tMoved, tStart, tPos = false, nil, nil
+        OnDrag(toggleBtn, function(input)
+            tMoved = false
+            tStart, tPos = input.Position, toggleBtn.Position
+            Spring(tScale, { Scale = 0.9 }, 6, 1)
+        end, function(input)
+            local d = input.Position - tStart
+            if math.abs(d.X) + math.abs(d.Y) > 6 then tMoved = true end
+            if tMoved then
+                toggleBtn.Position = UDim2.new(tPos.X.Scale, tPos.X.Offset + d.X, tPos.Y.Scale, tPos.Y.Offset + d.Y)
+            end
+        end, function()
+            Spring(tScale, { Scale = 1 }, 4, 0.45)
+            if not tMoved then W:Toggle() end
+        end)
+    end
+    W.ToggleButton = toggleBtn
+
     local function ShouldShowOpenButton()
+        if toggleBtn then return false end
         if openCfg.Enabled == false then return false end
         if openCfg.OnlyMobile ~= false and not IsTouch() then return false end
         return true
@@ -4024,6 +4228,17 @@ function WindUI:CreateWindow(cfg)
 	local animToken = 0
 
 	local function BubbleOffset()
+		if toggleBtn and toggleBtn.Visible then
+			local rs = root.AbsoluteSize
+			if rs.X <= 0 then return nil end
+			local inset = GetInset()
+			local tp, ts = toggleBtn.AbsolutePosition, toggleBtn.AbsoluteSize
+			local rp = root.AbsolutePosition
+			local s = math.max(userScale.Scale, 0.01)
+			local bx = tp.X + ts.X / 2 - inset.X
+			local by = tp.Y + ts.Y / 2 - inset.Y
+			return (bx - (rp.X + rs.X / 2)) / s, (by - (rp.Y + rs.Y / 2)) / s
+		end
 		if not (openBtn and openBtn.Visible) then return nil end
 		local gs = openGui.AbsoluteSize
 		if gs.X <= 0 and workspace.CurrentCamera then gs = workspace.CurrentCamera.ViewportSize end
@@ -4075,7 +4290,7 @@ function WindUI:CreateWindow(cfg)
 		task.delay(0.3, function()
 			if my == animToken and W.Closed and not W.Destroyed then root.Visible = false end
 		end)
-		if not bubble and not hintShown and W.ToggleKey then
+		if not bubble and not toggleBtn and not hintShown and W.ToggleKey then
 			hintShown = true
 			WindUI:Notify({
 				Title = WindUI.Strings.Hidden,
@@ -4650,7 +4865,29 @@ function WindUI:CreateWindow(cfg)
 
 	if WindUI.Acrylic then W:_SetAcrylic(true) end
 	ApplyTheme(true)
-	W:Open()
+	local function Reveal()
+		if W.Destroyed then return end
+		if toggleBtn then
+			toggleBtn.Visible = true
+			local sc = toggleBtn:FindFirstChildOfClass("UIScale")
+			if sc then
+				Set(sc, { Scale = 0.4 })
+				Spring(sc, { Scale = 1 }, 3.4, 0.55)
+			end
+		end
+		W:Open()
+	end
+	if cfg.Loading ~= false and not WindUI._loadingShown then
+		WindUI._loadingShown = true
+		root.Visible = false
+		local lcfg = type(cfg.Loading) == "table" and cfg.Loading or {}
+		task.spawn(function()
+			SafeCall(function() WindUI:Loading(lcfg) end)
+			Reveal()
+		end)
+	else
+		Reveal()
+	end
 	task.delay(1.5, function()
 		if not W.Destroyed and W.ConfigManager then pcall(function() W.ConfigManager:LoadAutoLoad() end) end
 	end)
