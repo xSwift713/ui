@@ -604,10 +604,65 @@ local function NewScreenGui(name, order, ignoreInset)
 	return gui
 end
 
+local LoadingGate = {
+	Active = false, Wanted = {}, Conns = {}, Queue = {},
+	Names = {
+		AutoLeviathanInfo = true, AutoV4Info = true, SiliconDungeonInfo = true,
+		AutoBountyInfoPanel = true, LockHotkeyGui = true, SiliconFly = true,
+	},
+}
+
+function LoadingGate.Hold(gui)
+	if not LoadingGate.Active or LoadingGate.Wanted[gui] ~= nil then return end
+	LoadingGate.Wanted[gui] = gui.Enabled
+	gui.Enabled = false
+	table.insert(LoadingGate.Conns, gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+		if LoadingGate.Active and gui.Enabled then
+			LoadingGate.Wanted[gui] = true
+			gui.Enabled = false
+		end
+	end))
+end
+
+function LoadingGate.Check(gui)
+	if gui:IsA("ScreenGui") and (LoadingGate.Names[gui.Name] or gui.Name:sub(1, 11) == "SiliconHub_") then
+		LoadingGate.Hold(gui)
+	end
+end
+
+function LoadingGate.Watch(container)
+	if not container then return end
+	table.insert(LoadingGate.Conns, container.ChildAdded:Connect(function(child)
+		pcall(LoadingGate.Check, child)
+	end))
+	for _, child in ipairs(container:GetChildren()) do pcall(LoadingGate.Check, child) end
+end
+
+function LoadingGate.Begin()
+	if LoadingGate.Active then return end
+	LoadingGate.Active = true
+	task.delay(30, function() LoadingGate.End() end)
+	pcall(function() LoadingGate.Watch(LocalPlayer:FindFirstChildOfClass("PlayerGui")) end)
+	pcall(function() LoadingGate.Watch(gethui and gethui() or GetService("CoreGui")) end)
+end
+
+function LoadingGate.End()
+	if not LoadingGate.Active then return end
+	LoadingGate.Active = false
+	for _, c in ipairs(LoadingGate.Conns) do c:Disconnect() end
+	for gui, wanted in pairs(LoadingGate.Wanted) do
+		if wanted then pcall(function() gui.Enabled = true end) end
+	end
+	local queue = LoadingGate.Queue
+	LoadingGate.Conns, LoadingGate.Wanted, LoadingGate.Queue = {}, {}, {}
+	for _, show in ipairs(queue) do SafeCall(show) end
+end
+
 local Overlay
 local function GetOverlay()
 	if Overlay and Overlay.Parent then return Overlay end
 	Overlay = NewScreenGui("LiquidGlass_Overlay", 10010)
+	LoadingGate.Hold(Overlay)
 	return Overlay
 end
 
@@ -1089,11 +1144,16 @@ function WindUI:Notify(cfg)
 		close.MouseButton1Click:Connect(function() N:Close() end)
 	end
 
-	Spring(card, { Position = UDim2.new(0, 0, 0, 0) }, 2.6, 0.72)
-	if bar then
-		Tween(bar, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 1, 0) })
-		task.delay(duration, function() N:Close() end)
+	local function Show()
+		if N.Closed then return end
+		Spring(card, { Position = UDim2.new(0, 0, 0, 0) }, 2.6, 0.72)
+		if bar then
+			Tween(bar, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 1, 0) })
+			task.delay(duration, function() N:Close() end)
+		end
 	end
+
+	if LoadingGate.Active then table.insert(LoadingGate.Queue, Show) else Show() end
 	return N
 end
 
@@ -3340,6 +3400,91 @@ function WindUI:Loading(cfg)
 	Edge(UDim2.new(1, 0, 0.3, 0), UDim2.new(0, 0, 0, 0), Vector2.new(0, 0), 90)
 	Edge(UDim2.new(1, 0, 0.3, 0), UDim2.new(0, 0, 1, 0), Vector2.new(0, 1), 270)
 
+	local snowGoal, snowConn = 1, nil
+	if cfg.Snow ~= false then
+		local layer = Create("Frame", {
+			Name = "Snow",
+			BackgroundTransparency = 1,
+			ClipsDescendants = true,
+			Size = UDim2.new(1, 0, 1, 0),
+			Parent = root,
+		})
+		local rng = Random.new()
+		local snowColor = cfg.SnowColor or Color3.fromRGB(255, 255, 255)
+		local flakes = {}
+		local function Piece(parent, w, h, rotation, round)
+			local p = Create("Frame", {
+				BorderSizePixel = 0,
+				BackgroundColor3 = snowColor,
+				BackgroundTransparency = 1,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 0, 0.5, 0),
+				Size = UDim2.fromOffset(w, h),
+				Rotation = rotation,
+				Parent = parent,
+			})
+			if round then Create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = p }) end
+			return p
+		end
+		local count = math.clamp(math.floor(tonumber(cfg.SnowCount) or 90), 0, 250)
+		for i = 1, count do
+
+			local depth = rng:NextNumber() ^ 1.6
+			local crystal = i % 6 == 0
+			local size = crystal and math.floor(9 + depth * 9) or math.floor(2 + depth * 5 + 0.5)
+			local holder = Create("Frame", {
+				BackgroundTransparency = 1,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Size = UDim2.fromOffset(size, size),
+				Parent = layer,
+			})
+			local solid = 0.35 + depth * 0.6
+			local pieces = {}
+			if crystal then
+				for arm = 0, 2 do
+					table.insert(pieces, { Piece(holder, size, size > 13 and 2 or 1, arm * 60, false), solid })
+				end
+			else
+				if size >= 5 then table.insert(pieces, { Piece(holder, size + 6, size + 6, 0, true), 0.14 }) end
+				table.insert(pieces, { Piece(holder, size, size, 0, true), solid })
+			end
+			flakes[i] = {
+				Holder = holder, Pieces = pieces,
+				X = rng:NextNumber(), Y = rng:NextNumber(),
+				Fall = 35 + depth * 105 + rng:NextNumber(0, 20),
+				Sway = 6 + depth * 18, SwaySpeed = rng:NextNumber(0.5, 1.4), Phase = rng:NextNumber(0, math.pi * 2),
+				Wind = 6 + depth * 18, Spin = crystal and rng:NextNumber(-50, 50) or 0,
+			}
+		end
+		local alpha, clock = 0, 0
+		snowConn = RunService.RenderStepped:Connect(function(dt)
+			dt = math.min(dt, 0.1)
+			clock = clock + dt
+			local view = layer.AbsoluteSize
+			if view.X <= 0 or view.Y <= 0 then return end
+			local fading = alpha ~= snowGoal
+			if fading then
+				local step = dt / 0.5
+				alpha = snowGoal > alpha and math.min(snowGoal, alpha + step) or math.max(snowGoal, alpha - step)
+			end
+			for _, f in ipairs(flakes) do
+				f.Y = f.Y + f.Fall * dt / view.Y
+				f.X = f.X + f.Wind * dt / view.X
+				if f.Y > 1.03 then
+					f.Y, f.X = -0.03, rng:NextNumber(-0.05, 1)
+				elseif f.X > 1.03 then
+					f.X = -0.03
+				end
+				f.Holder.Position = UDim2.fromScale(f.X + math.sin(clock * f.SwaySpeed + f.Phase) * f.Sway / view.X, f.Y)
+				if f.Spin ~= 0 then f.Holder.Rotation = f.Holder.Rotation + f.Spin * dt end
+				if fading then
+					for _, p in ipairs(f.Pieces) do p[1].BackgroundTransparency = 1 - p[2] * alpha end
+				end
+			end
+		end)
+		gui.Destroying:Connect(function() snowConn:Disconnect() end)
+	end
+
 	local center = Create("Frame", {
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -3417,17 +3562,23 @@ function WindUI:Loading(cfg)
 		task.wait(barTime / #steps)
 	end
 
+	snowGoal = 0
 	for _, e in ipairs(edges) do Tween(e, 0.5, { BackgroundTransparency = 1 }) end
 	Tween(titleLabel, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1 })
 	Tween(status, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1 })
 	Tween(track, 0.5, { BackgroundTransparency = 1 })
 	Tween(fill, 0.5, { BackgroundTransparency = 1 })
 	task.wait(0.55)
+	if snowConn then snowConn:Disconnect() end
 	gui:Destroy()
 end
 
 function WindUI:CreateWindow(cfg)
 	cfg = cfg or {}
+	if cfg.Loading ~= false and not WindUI._loadingShown then
+		LoadingGate.Begin()
+		if Overlay then LoadingGate.Hold(Overlay) end
+	end
 	if cfg.SidebarImage == nil then cfg.SidebarImage = self:GetLogo() end
 	if cfg.ShowTabTitle == nil then cfg.ShowTabTitle = false end
 	if cfg.Theme and self.Themes[cfg.Theme] then
@@ -4254,7 +4405,7 @@ function WindUI:CreateWindow(cfg)
 	end
 
 	function W:Open()
-		if W.Destroyed then return end
+		if W.Destroyed or LoadingGate.Active then return end
 		animToken = animToken + 1
 		if W.Closed then
 			local dx, dy = BubbleOffset()
@@ -4304,6 +4455,7 @@ function WindUI:CreateWindow(cfg)
 	W.Minimize = W.Close
 
 	function W:Toggle()
+		if LoadingGate.Active then return end
 		if W.Closed then W:Open() else W:Close() end
 	end
 
@@ -4883,6 +5035,7 @@ function WindUI:CreateWindow(cfg)
 		local lcfg = type(cfg.Loading) == "table" and cfg.Loading or {}
 		task.spawn(function()
 			SafeCall(function() WindUI:Loading(lcfg) end)
+			LoadingGate.End()
 			Reveal()
 		end)
 	else
