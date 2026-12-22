@@ -1,3 +1,5 @@
+-- made by charin
+
 local cloneref = cloneref or function(o) return o end
 local function GetService(name)
 	return cloneref(game:GetService(name))
@@ -478,14 +480,14 @@ for _, def in ipairs({
 	RegisterTheme(MakeTheme(def[1], def[2], def[3]))
 end
 RegisterTheme(MakeTheme("Frost", DarkBase, {
-	Accent = RGB(178, 156, 255), Accent2 = RGB(214, 196, 255), OnAccent = RGB(46, 34, 66),
-	Glass = RGB(74, 58, 88), GlassShade = RGB(222, 214, 236), GlassT = 0.2,
-	Panel = WHITE, PanelT = 0.955,
-	Element = RGB(226, 214, 255), ElementT = 0.885, HoverDelta = 0.05, ActiveT = 0.84,
-	Stroke = RGB(236, 226, 255), StrokeT = 0.1, ElementStrokeT = 0.55,
-	Text = RGB(224, 244, 255), SubText = RGB(238, 232, 246), Placeholder = RGB(214, 204, 228),
-	Field = RGB(226, 214, 255), FieldT = 0.8, Track = WHITE, TrackT = 0.8,
-	IndicatorT = 0.8, SheenT = 0.93, InnerT = 0.7,
+	Accent = RGB(172, 187, 212), Accent2 = RGB(226, 233, 245), OnAccent = RGB(34, 40, 52),
+	Glass = RGB(58, 64, 76), GlassShade = RGB(214, 218, 228), GlassT = 0.7,
+	Panel = WHITE, PanelT = 0.92,
+	Element = WHITE, ElementT = 0.9, HoverDelta = 0.05, ActiveT = 0.87,
+	Stroke = WHITE, StrokeT = 0.45, ElementStrokeT = 0.8,
+	Text = WHITE, SubText = RGB(240, 243, 248), Placeholder = RGB(224, 229, 238),
+	Field = WHITE, FieldT = 0.82, Track = WHITE, TrackT = 0.74,
+	IndicatorT = 0.82, SheenT = 0.93, InnerT = 0.92, NoiseT = 0.985, ShadowT = 0.86,
 }))
 WindUI.Theme = WindUI.Themes.Frost
 
@@ -656,6 +658,45 @@ function LoadingGate.End()
 	local queue = LoadingGate.Queue
 	LoadingGate.Conns, LoadingGate.Wanted, LoadingGate.Queue = {}, {}, {}
 	for _, show in ipairs(queue) do SafeCall(show) end
+end
+
+local Places = { File = nil, Data = {} }
+
+function Places.Load(folder)
+	Places.File = "SiliconHub/positions_" .. tostring(folder):gsub("[^%w_%-]", "_") .. ".json"
+	Places.Data = {}
+	pcall(function()
+		if not isfile(Places.File) then return end
+		local data = HttpService:JSONDecode(readfile(Places.File))
+		if type(data) == "table" then Places.Data = data end
+	end)
+end
+
+function Places.Get(key)
+	local d = Places.Data[key]
+	if type(d) ~= "table" then return nil end
+	for i = 1, 4 do
+		if type(d[i]) ~= "number" then return nil end
+	end
+	return UDim2.new(d[1], d[2], d[3], d[4]), d
+end
+
+function Places.Set(key, pos, size)
+	local d = { pos.X.Scale, pos.X.Offset, pos.Y.Scale, pos.Y.Offset }
+	if size then d[5], d[6] = size.X.Offset, size.Y.Offset end
+	Places.Data[key] = d
+	pcall(function()
+		if not isfolder("SiliconHub") then makefolder("SiliconHub") end
+		writefile(Places.File, HttpService:JSONEncode(Places.Data))
+	end)
+end
+
+function WindUI:GetSavedPosition(key)
+	return (Places.Get("panel_" .. tostring(key)))
+end
+
+function WindUI:SavePosition(key, pos)
+	if Places.File then Places.Set("panel_" .. tostring(key), pos) end
 end
 
 local Overlay
@@ -3590,6 +3631,7 @@ function WindUI:CreateWindow(cfg)
 	if cfg.Font then self:SetFont(cfg.Font) end
 
 	local size = cfg.Size or UDim2.fromOffset(600, 520)
+	Places.Load(cfg.Folder or cfg.Title or "LiquidGlass")
 	local W = setmetatable({
 		Title = cfg.Title or "LiquidGlass",
 		Author = cfg.Author,
@@ -3618,7 +3660,7 @@ function WindUI:CreateWindow(cfg)
 	end
 	table.insert(self.Windows, W)
 	self.Window = W
-	local R = cfg.Radius or 16
+	local R = cfg.Radius or 20
 	local sideW = W.SideBarWidth
 
 	local gui = NewScreenGui("LiquidGlass", 10000)
@@ -3746,7 +3788,7 @@ function WindUI:CreateWindow(cfg)
 	})
 	List(titleHolder, 10, true, { VerticalAlignment = Enum.VerticalAlignment.Center })
 	local windowIcon
-	if cfg.Icon and GetIcon(cfg.Icon) then
+	if cfg.ShowIcon and cfg.Icon and GetIcon(cfg.Icon) then
 		if IsLucide(cfg.Icon) and cfg.IconThemed ~= false then
 			local chip = Create("Frame", {
 				Name = "IconChip",
@@ -4149,6 +4191,8 @@ function WindUI:CreateWindow(cfg)
 		local target = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
 		Spring(root, { Position = target }, 9, 1)
 		W.Position = target
+	end, function()
+		if W.Position ~= startPos then Places.Set("window", W.Position, W.Size) end
 	end)
 
 	local grip = Create("TextButton", {
@@ -4187,6 +4231,8 @@ function WindUI:CreateWindow(cfg)
 		local h = math.clamp((rsSize.Y + input.Position.Y - rsStart.Y) / s, W.MinSize.Y, W.MaxSize.Y)
 		root.Size = UDim2.fromOffset(w, h)
 		W.Size = root.Size
+	end, function()
+		Places.Set("window", W.Position, W.Size)
 	end)
 
     local openCfg = {
@@ -4293,7 +4339,8 @@ function WindUI:CreateWindow(cfg)
         end)
     end
 
-    local toggleCfg = { Enabled = true, Size = 46, Position = UDim2.new(0, 18, 0.5, -23) }
+    local PILL_HOME = UDim2.new(0.5, 0, 0, 18)
+    local toggleCfg = { Enabled = true, Position = PILL_HOME }
     if type(cfg.ToggleButton) == "table" then
         for k, v in pairs(cfg.ToggleButton) do toggleCfg[k] = v end
     elseif cfg.ToggleButton == false then
@@ -4301,59 +4348,100 @@ function WindUI:CreateWindow(cfg)
     end
     local toggleBtn
     if toggleCfg.Enabled ~= false then
-        local sz = toggleCfg.Size
+        local round = UDim.new(1, 0)
         toggleBtn = Create("ImageButton", {
             Name = "ToggleButton",
             AutoButtonColor = false,
             Image = "",
+            AnchorPoint = Vector2.new(0.5, 0),
             Position = toggleCfg.Position,
-            Size = UDim2.fromOffset(sz, sz),
+            Size = UDim2.fromOffset(300, 43),
             Visible = false,
             ZIndex = 110,
             Theme = {
                 BackgroundColor3 = "Glass",
-                BackgroundTransparency = function() return 0.1 end,
+                BackgroundTransparency = function(th) return math.min(GlassT(th), 0.7) end,
             },
             Parent = openGui,
         })
-        Create("UICorner", { CornerRadius = UDim.new(0, 12), Parent = toggleBtn })
-        Create("UIStroke", {
-            ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-            Thickness = 1.5,
-            Transparency = 0.35,
-            Theme = { Color = "Stroke" },
+        Corner(round, toggleBtn)
+        Rim(toggleBtn, "StrokeT", 1.2)
+        Sheen(toggleBtn, round, 110)
+        local inner = Create("Frame", {
+            Name = "InnerRim",
+            Position = UDim2.new(0, 3, 0, 3),
+            Size = UDim2.new(1, -6, 1, -6),
+            BackgroundTransparency = 1,
+            ZIndex = 111,
             Parent = toggleBtn,
         })
-        local logo = toggleCfg.Image or cfg.SidebarImage
-        local logoImage = logo and (GetIcon(logo) or tostring(logo)) or nil
-        if logoImage and logoImage ~= "" then
-            Create("ImageLabel", {
-                BackgroundTransparency = 1,
-                AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.new(0.5, 0, 0.5, 0),
-                Size = UDim2.new(1, -10, 1, -10),
-                Image = logoImage,
-                ScaleType = Enum.ScaleType.Fit,
-                ZIndex = 111,
-                Parent = toggleBtn,
-            })
-        else
-            Text({
-                Text = "S",
-                Font = "Bold",
-                TextSize = 20,
-                ZIndex = 111,
-                Size = UDim2.new(1, 0, 1, 0),
-                TextXAlignment = Enum.TextXAlignment.Center,
-                Parent = toggleBtn,
-            })
-        end
+        Corner(round, inner)
+        Rim(inner, "ElementStrokeT")
+        Corner(round, Create("Frame", {
+            Name = "Dot",
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0, 21, 0.5, 0),
+            Size = UDim2.fromOffset(10, 10),
+            BorderSizePixel = 0,
+            ZIndex = 112,
+            Theme = { BackgroundColor3 = "Text" },
+            Parent = toggleBtn,
+        }))
+        local pillLabel = Text({
+            Name = "Title",
+            Text = toggleCfg.Title or W.Title,
+            Font = "Bold",
+            TextSize = 14,
+            ZIndex = 112,
+            Position = UDim2.new(0, 36, 0, 0),
+            Size = UDim2.new(1, -84, 1, 0),
+            Parent = toggleBtn,
+        })
         local tScale = Create("UIScale", { Scale = 1, Parent = toggleBtn })
+        W._pillBars = {}
+        for i = 1, 3 do
+            W._pillBars[i] = Create("Frame", {
+                Name = "Bar" .. i,
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.new(1, -31 + (i - 1) * 6, 0.5, 0),
+                Size = UDim2.fromOffset(3, 8),
+                BorderSizePixel = 0,
+                ZIndex = 112,
+                Theme = { BackgroundColor3 = "Text" },
+                Parent = toggleBtn,
+            })
+            Corner(round, W._pillBars[i])
+        end
+        local function FitPill()
+            local textW = pillLabel.TextBounds.X
+            if textW > 0 and math.abs(tScale.Scale - 1) < 0.01 then
+                toggleBtn.Size = UDim2.fromOffset(math.clamp(math.ceil(textW) + 90, 200, 460), 43)
+            end
+        end
+        pillLabel:GetPropertyChangedSignal("TextBounds"):Connect(FitPill)
+        tScale:GetPropertyChangedSignal("Scale"):Connect(FitPill)
+        FitPill()
+        function W._SetPillTitle(text)
+            if not toggleCfg.Title then pillLabel.Text = text or "" end
+        end
+
+        local savedPill = Places.Get("pill")
+        if savedPill then
+            toggleBtn.Position = savedPill
+            task.defer(function()
+                local vp = openGui.AbsoluteSize
+                if (vp.X <= 0 or vp.Y <= 0) and workspace.CurrentCamera then vp = workspace.CurrentCamera.ViewportSize end
+                if vp.X <= 0 or vp.Y <= 0 then return end
+                local x = savedPill.X.Scale * vp.X + savedPill.X.Offset
+                local y = savedPill.Y.Scale * vp.Y + savedPill.Y.Offset
+                if x < 20 or x > vp.X - 20 or y < 0 or y > vp.Y - 30 then toggleBtn.Position = PILL_HOME end
+            end)
+        end
         local tMoved, tStart, tPos = false, nil, nil
         OnDrag(toggleBtn, function(input)
             tMoved = false
             tStart, tPos = input.Position, toggleBtn.Position
-            Spring(tScale, { Scale = 0.9 }, 6, 1)
+            Spring(tScale, { Scale = 0.95 }, 6, 1)
         end, function(input)
             local d = input.Position - tStart
             if math.abs(d.X) + math.abs(d.Y) > 6 then tMoved = true end
@@ -4362,7 +4450,7 @@ function WindUI:CreateWindow(cfg)
             end
         end, function()
             Spring(tScale, { Scale = 1 }, 4, 0.45)
-            if not tMoved then W:Toggle() end
+            if tMoved then Places.Set("pill", toggleBtn.Position) else W:Toggle() end
         end)
     end
     W.ToggleButton = toggleBtn
@@ -4488,6 +4576,7 @@ function WindUI:CreateWindow(cfg)
 	function W:SetTitle(t)
 		W.Title = t
 		titleLabel.Text = t or ""
+		if W._SetPillTitle then W._SetPillTitle(t) end
 	end
 
 	function W:SetAuthor(a)
@@ -4968,6 +5057,12 @@ function WindUI:CreateWindow(cfg)
 			W._blurPart.Transparency = visible and 0.98 or 1
 			if visible then pcall(Acrylic.Update, W._blurPart, W._blurMesh, shell) end
 		end
+		if W._pillBars and toggleBtn.Visible then
+			W._pillClock = (W._pillClock or 0) + dt
+			for i, bar in ipairs(W._pillBars) do
+				bar.Size = UDim2.fromOffset(3, math.floor(10 + 5 * math.sin(W._pillClock * 4 + i * 1.7) + 0.5))
+			end
+		end
 		if openBtn and openBtn.Visible and W._openStrokeGrad then
 			W._openStrokeGrad.Rotation = (W._openStrokeGrad.Rotation + dt * 90) % 360
 		end
@@ -5011,8 +5106,24 @@ function WindUI:CreateWindow(cfg)
 			userScale.Scale = math.max(s, 0.45)
 		end
 		local s = userScale.Scale
-		root.Position = UDim2.new(0.5, -w * s / 2, 0.5, -h * s / 2)
-		W.Position = root.Position
+		local target = UDim2.new(0.5, -w * s / 2, 0.5, -h * s / 2)
+		local saved, data = Places.Get("window")
+		if saved then
+			if W.Resizable and type(data[5]) == "number" and type(data[6]) == "number" then
+				w = math.clamp(data[5], W.MinSize.X, W.MaxSize.X)
+				h = math.clamp(data[6], W.MinSize.Y, W.MaxSize.Y)
+				root.Size = UDim2.fromOffset(w, h)
+				W.Size = root.Size
+			end
+			target = saved
+			if vp.X > 0 and vp.Y > 0 then
+				local x = math.clamp(saved.X.Scale * vp.X + saved.X.Offset, math.min(120 - w * s, 0), math.max(vp.X - 120, 0))
+				local y = math.clamp(saved.Y.Scale * vp.Y + saved.Y.Offset, -GetInset().Y, math.max(vp.Y - 60, 0))
+				target = UDim2.fromOffset(x, y)
+			end
+		end
+		root.Position = target
+		W.Position = target
 	end)
 
 	if WindUI.Acrylic then W:_SetAcrylic(true) end
