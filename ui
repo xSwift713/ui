@@ -2707,13 +2707,20 @@ function Elements.Paragraph(host, cfg)
 		local row = MakeBody(B.Root, true)
 		Padding(0, 12, 14, 14, row)
 		List(row, 8, true, { Wraps = true })
+		E.UIElements.Buttons = {}
 		for i, b in ipairs(cfg.Buttons) do
 			local btn = PillButton(row, b, i)
+			E.UIElements.Buttons[i] = btn
 			btn.MouseButton1Click:Connect(function()
 				if E.Locked then return end
 				task.spawn(SafeCall, b.Callback)
 			end)
 		end
+	end
+	function E:SetButtonTitle(i, text)
+		local btn = E.UIElements.Buttons and E.UIElements.Buttons[i]
+		local label = btn and btn:FindFirstChildOfClass("TextLabel")
+		if label then label.Text = text or "" end
 	end
 	function E:SetImage(img)
 		if B.Icon then B.Icon.Image = GetIcon(img) or "" end
@@ -3155,7 +3162,7 @@ function WindUI.ParseKey(k)
 	return nil
 end
 
-WindUI.Strings = {
+WindUI.Strings = setmetatable({}, { __index = {
 	CloseTitle = "Close Script",
 	CloseContent = "Are you sure you want to close this script? If you close it, you will need to execute the script again to open it back up.",
 	Cancel = "Cancel",
@@ -3164,7 +3171,7 @@ WindUI.Strings = {
 	Reopen = "Press %s to open it again",
 	Search = "Search",
 	Anonymous = "Anonymous",
-}
+} })
 
 local TOPBAR = 52
 local SUBBAR = 40
@@ -3321,9 +3328,11 @@ local HubInfo = {
 	DiscordInvite = "https://discord.gg/qMbbWQzjG9",
 	Credits = {
 		{ Name = "Vsc/Swift", User = "xcharin", Id = "1572879243807826081", Role = "OWNER", Image = "vsc.jpg",
-			Desc = "Owner of Silicon Hub and developer of its other scripts." },
+			Desc = "Owner of Silicon Hub and developer of its other scripts.",
+			RoleTh = "เจ้าของ", DescTh = "เจ้าของ Silicon Hub และผู้พัฒนาสคริปต์อื่น ๆ" },
 		{ Name = "Sin", User = "sncl", Id = "652685963754995713", Role = "DEV", Image = "sin.jpg",
-			Desc = "Developer of the Silicon Hub main script." },
+			Desc = "Developer of the Silicon Hub main script.",
+			RoleTh = "ผู้พัฒนา", DescTh = "ผู้พัฒนาสคริปต์หลักของ Silicon Hub" },
 	},
 	Images = {
 		["vsc.jpg"] = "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",
@@ -3354,44 +3363,132 @@ function HubInfo.Picture(name)
 	return ok and type(asset) == "string" and asset ~= "" and asset or "user"
 end
 
+HubInfo.Text = {
+	Tab = { "Information", "ข้อมูล" },
+	Title = { "Information Hub", "ศูนย์ข้อมูล" },
+	Desc = { "Official community and developer credits", "ชุมชนทางการและเครดิตผู้พัฒนา" },
+	CopyUser = { "Copy Username", "คัดลอกชื่อผู้ใช้" },
+	CopyId = { "Copy ID", "คัดลอก ID" },
+	Community = { "Silicon Hub | Community", "Silicon Hub | ชุมชน" },
+	CommunityDesc = { "Join the Discord for script updates, support and community discussion.",
+		"เข้าร่วม Discord เพื่อติดตามอัปเดตสคริปต์ ขอความช่วยเหลือ และพูดคุยกับชุมชน" },
+	CopyInvite = { "Copy Invite", "คัดลอกลิงก์เชิญ" },
+	System = { "System Version", "เวอร์ชันระบบ" },
+	About = { "Silicon Hub v%s\nGame: %s\nExecutor: %s\nPlayer: %s", "Silicon Hub v%s\nเกม: %s\nตัวรันสคริปต์: %s\nผู้เล่น: %s" },
+	Unknown = { "Unknown", "ไม่ทราบ" },
+	Copied = { "Copied", "คัดลอกแล้ว" },
+	NoClipboard = { "Clipboard unavailable", "คัดลอกไม่ได้" },
+	Username = { "%s username", "ชื่อผู้ใช้ของ %s" },
+	UserId = { "%s ID", "ID ของ %s" },
+	Invite = { "Discord invite", "ลิงก์เชิญ Discord" },
+}
+
+local function HasThai(text)
+	return type(text) == "string" and (text:find("\224\184", 1, true) or text:find("\224\185", 1, true)) ~= nil
+end
+
+function HubInfo.IsThai()
+	local strings = WindUI.Strings
+	local own = false
+	for _, key in ipairs({ "Cancel", "Close", "CloseTitle", "Search" }) do
+		local text = rawget(strings, key)
+		if text ~= nil then own = true end
+		if HasThai(text) then return true end
+	end
+	if own then return false end
+	local ok, env = pcall(function() return getgenv() end)
+	env = ok and type(env) == "table" and env or {}
+	local lang = env.SiliconHub_Language
+	if type(lang) ~= "string" then
+		if HubInfo.FileLanguage == nil then
+			local read, saved = pcall(function() return readfile("SILICON_HUB/language.txt") end)
+			HubInfo.FileLanguage = read and type(saved) == "string" and saved or ""
+		end
+		lang = HubInfo.FileLanguage
+		if lang == "" then lang = env.language or env.Language end
+		if type(lang) ~= "string" then return false end
+	end
+	local low = lang:lower():match("^%s*(.-)%s*$")
+	return HasThai(lang) or low == "th" or low == "thai"
+end
+
+function HubInfo.T(key)
+	return HubInfo.Text[key][HubInfo.IsThai() and 2 or 1]
+end
+
 function HubInfo.Copy(text, what)
 	local ok = pcall(function() (setclipboard or toclipboard)(text) end)
-	WindUI:Notify({ Title = ok and "Copied" or "Clipboard unavailable", Content = what .. ": " .. text, Duration = 3 })
+	WindUI:Notify({ Title = HubInfo.T(ok and "Copied" or "NoClipboard"), Content = what .. ": " .. text, Duration = 3 })
 end
 
 function WindowMethods:CreateInformationTab()
-	local tab = self:Tab({ Title = "Information", Icon = "info" })
+	local T = HubInfo.T
+	local tab = self:Tab({ Title = T("Tab"), Icon = "info" })
 	tab.Frame.LayoutOrder = 0
-	tab:Paragraph({ Title = "Information Hub", Desc = "Official community and developer credits" })
-	for _, c in ipairs(HubInfo.Credits) do
-		tab:Paragraph({
-			Title = c.Name .. "  [" .. c.Role .. "]",
-			Desc = c.Desc .. "\nDiscord: @" .. c.User,
+	local head = tab:Paragraph({ Title = T("Title"), Desc = T("Desc") })
+	local function creditTitle(c) return c.Name .. "  [" .. (HubInfo.IsThai() and c.RoleTh or c.Role) .. "]" end
+	local function creditDesc(c) return (HubInfo.IsThai() and c.DescTh or c.Desc) .. "\nDiscord: @" .. c.User end
+	local cards = {}
+	for i, c in ipairs(HubInfo.Credits) do
+		cards[i] = tab:Paragraph({
+			Title = creditTitle(c),
+			Desc = creditDesc(c),
 			Image = HubInfo.Picture(c.Image),
 			ImageSize = 48,
 			Buttons = {
-				{ Title = "Copy Username", Icon = "copy", Callback = function() HubInfo.Copy(c.User, c.Name .. " username") end },
-				{ Title = "Copy ID", Icon = "key", Variant = "Secondary", Callback = function() HubInfo.Copy(c.Id, c.Name .. " ID") end },
+				{ Title = T("CopyUser"), Icon = "copy", Callback = function() HubInfo.Copy(c.User, T("Username"):format(c.Name)) end },
+				{ Title = T("CopyId"), Icon = "key", Variant = "Secondary", Callback = function() HubInfo.Copy(c.Id, T("UserId"):format(c.Name)) end },
 			},
 		})
 	end
-	tab:Paragraph({
-		Title = "Silicon Hub | Community",
-		Desc = "Join the Discord for script updates, support and community discussion.",
+	local community = tab:Paragraph({
+		Title = T("Community"),
+		Desc = T("CommunityDesc"),
 		Icon = "message-circle",
 		Buttons = {
-			{ Title = "Copy Invite", Icon = "link", Callback = function() HubInfo.Copy(HubInfo.DiscordInvite, "Discord invite") end },
+			{ Title = T("CopyInvite"), Icon = "link", Callback = function() HubInfo.Copy(HubInfo.DiscordInvite, T("Invite")) end },
 		},
 	})
-	local function about(gameName)
+	local gameName = tostring(game.PlaceId)
+	local function about()
 		local ok, name, version = pcall(function() return identifyexecutor() end)
-		local executor = ok and name and (version and (name .. " " .. version) or name) or "Unknown"
-		return string.format("Silicon Hub v%s\nGame: %s\nExecutor: %s\nPlayer: %s", HubInfo.Version, gameName, executor, LocalPlayer.Name)
+		local executor = ok and name and (version and (name .. " " .. version) or name) or T("Unknown")
+		return string.format(T("About"), HubInfo.Version, gameName, executor, LocalPlayer.Name)
 	end
-	local system = tab:Paragraph({ Title = "System Version", Desc = about(tostring(game.PlaceId)), Icon = "cpu" })
+	local system = tab:Paragraph({ Title = T("System"), Desc = about(), Icon = "cpu" })
 	task.spawn(function()
 		local ok, info = pcall(function() return GetService("MarketplaceService"):GetProductInfo(game.PlaceId) end)
-		if ok and type(info) == "table" and info.Name then system:SetDesc(about(info.Name)) end
+		if ok and type(info) == "table" and info.Name then
+			gameName = info.Name
+			system:SetDesc(about())
+		end
+	end)
+
+	local window, shown = self, HubInfo.IsThai()
+	task.spawn(function()
+		while not window.Destroyed do
+			task.wait(0.5)
+			local thai = HubInfo.IsThai()
+			if thai ~= shown and not window.Destroyed then
+				shown = thai
+				SafeCall(function()
+					tab:SetTitle(T("Tab"))
+					head:SetTitle(T("Title"))
+					head:SetDesc(T("Desc"))
+					for i, c in ipairs(HubInfo.Credits) do
+						cards[i]:SetTitle(creditTitle(c))
+						cards[i]:SetDesc(creditDesc(c))
+						cards[i]:SetButtonTitle(1, T("CopyUser"))
+						cards[i]:SetButtonTitle(2, T("CopyId"))
+					end
+					community:SetTitle(T("Community"))
+					community:SetDesc(T("CommunityDesc"))
+					community:SetButtonTitle(1, T("CopyInvite"))
+					system:SetTitle(T("System"))
+					system:SetDesc(about())
+				end)
+			end
+		end
 	end)
 	return tab
 end
@@ -3788,7 +3885,7 @@ function WindUI:CreateWindow(cfg)
 	})
 	List(titleHolder, 10, true, { VerticalAlignment = Enum.VerticalAlignment.Center })
 	local windowIcon
-	if cfg.ShowIcon and cfg.Icon and GetIcon(cfg.Icon) then
+	if cfg.ShowIcon ~= false and cfg.Icon and GetIcon(cfg.Icon) then
 		if IsLucide(cfg.Icon) and cfg.IconThemed ~= false then
 			local chip = Create("Frame", {
 				Name = "IconChip",
