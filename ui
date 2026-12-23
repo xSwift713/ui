@@ -691,6 +691,49 @@ function Places.Set(key, pos, size)
 	end)
 end
 
+function Places.Clear()
+	Places.Data = {}
+	pcall(function()
+		if isfile(Places.File) then writefile(Places.File, "{}") end
+	end)
+end
+
+function Places.Clamp(gui, pos, w, h, anchor)
+	local vp = gui.AbsoluteSize
+	if vp.X < 200 or vp.Y < 200 then return pos end
+	local ax, ay = 0, 0
+	if anchor then ax, ay = anchor.X, anchor.Y end
+	local top = gui.IgnoreGuiInset and 0 or -GetInset().Y
+	local x = pos.X.Scale * vp.X + pos.X.Offset - ax * w
+	local y = pos.Y.Scale * vp.Y + pos.Y.Offset - ay * h
+	local cx = math.clamp(x, math.min(0, vp.X - w), math.max(0, vp.X - w))
+	local cy = math.clamp(y, top, math.max(top, vp.Y - h))
+	if math.abs(cx - x) < 0.5 and math.abs(cy - y) < 0.5 then return pos end
+	return UDim2.fromOffset(cx + ax * w, cy + ay * h)
+end
+
+Places.Kept = {}
+
+function WindUI:KeepOnScreen(frame, home)
+	local gui = frame:FindFirstAncestorOfClass("ScreenGui")
+	if not gui then return end
+	Places.Kept[frame] = home or frame.Position
+	local function fit()
+		local size = frame.AbsoluteSize
+		local pos = frame.Position
+		local want = Places.Clamp(gui, pos, size.X, size.Y, frame.AnchorPoint)
+		if want ~= pos then frame.Position = want end
+	end
+	frame:GetPropertyChangedSignal("Position"):Connect(fit)
+	frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	local conn = gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	frame.Destroying:Connect(function()
+		conn:Disconnect()
+		Places.Kept[frame] = nil
+	end)
+	fit()
+end
+
 function WindUI:GetSavedPosition(key)
 	return (Places.Get("panel_" .. tostring(key)))
 end
@@ -4279,17 +4322,27 @@ function WindUI:CreateWindow(cfg)
 		Parent = content,
 	})
 
+	function W._Fit(pos, s)
+		s = s or userScale.Scale
+		return Places.Clamp(gui, pos, root.Size.X.Offset * s, root.Size.Y.Offset * s)
+	end
+	table.insert(W._conns, gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		if not W.IsFullscreen then Set(root, { Position = W._Fit(W.Position) }) end
+	end))
+
 	local dragStart, startPos
+	local dragged = false
 	OnDrag(topbar, function(input)
 		if W.IsFullscreen then return false end
-		dragStart, startPos = input.Position, root.Position
+		dragStart, startPos, dragged = input.Position, root.Position, false
 	end, function(input)
 		local d = input.Position - dragStart
-		local target = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+		dragged = true
+		local target = W._Fit(UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y))
 		Spring(root, { Position = target }, 9, 1)
 		W.Position = target
 	end, function()
-		if W.Position ~= startPos then Places.Set("window", W.Position, W.Size) end
+		if dragged then Places.Set("window", W.Position, W.Size) end
 	end)
 
 	local grip = Create("TextButton", {
@@ -4329,6 +4382,8 @@ function WindUI:CreateWindow(cfg)
 		root.Size = UDim2.fromOffset(w, h)
 		W.Size = root.Size
 	end, function()
+		W.Position = W._Fit(root.Position)
+		Spring(root, { Position = W.Position }, 5, 1)
 		Places.Set("window", W.Position, W.Size)
 	end)
 
@@ -4426,8 +4481,10 @@ function WindUI:CreateWindow(cfg)
             local d = input.Position - dStart
             if math.abs(d.X) + math.abs(d.Y) > 6 then moved = true end
             if moved then
+                local size = openBtn.AbsoluteSize
                 Spring(openBtn, {
-                    Position = UDim2.new(pStart.X.Scale, pStart.X.Offset + d.X, pStart.Y.Scale, pStart.Y.Offset + d.Y),
+                    Position = Places.Clamp(openGui, UDim2.new(pStart.X.Scale, pStart.X.Offset + d.X, pStart.Y.Scale, pStart.Y.Offset + d.Y),
+                        size.X, size.Y, openBtn.AnchorPoint),
                 }, 9, 1)
             end
         end, function()
@@ -4522,18 +4579,15 @@ function WindUI:CreateWindow(cfg)
             if not toggleCfg.Title then pillLabel.Text = text or "" end
         end
 
-        local savedPill = Places.Get("pill")
-        if savedPill then
-            toggleBtn.Position = savedPill
-            task.defer(function()
-                local vp = openGui.AbsoluteSize
-                if (vp.X <= 0 or vp.Y <= 0) and workspace.CurrentCamera then vp = workspace.CurrentCamera.ViewportSize end
-                if vp.X <= 0 or vp.Y <= 0 then return end
-                local x = savedPill.X.Scale * vp.X + savedPill.X.Offset
-                local y = savedPill.Y.Scale * vp.Y + savedPill.Y.Offset
-                if x < 20 or x > vp.X - 20 or y < 0 or y > vp.Y - 30 then toggleBtn.Position = PILL_HOME end
-            end)
+        W._pillPos = Places.Get("pill") or toggleCfg.Position
+        function W._PlacePill(pos)
+            W._pillPos = pos or W._pillPos
+            local size = toggleBtn.Size
+            Set(toggleBtn, { Position = Places.Clamp(openGui, W._pillPos, size.X.Offset, size.Y.Offset, toggleBtn.AnchorPoint) })
         end
+        W._PlacePill()
+        table.insert(W._conns, openGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() W._PlacePill() end))
+        table.insert(W._conns, toggleBtn:GetPropertyChangedSignal("Size"):Connect(function() W._PlacePill() end))
         local tMoved, tStart, tPos = false, nil, nil
         OnDrag(toggleBtn, function(input)
             tMoved = false
@@ -4543,11 +4597,16 @@ function WindUI:CreateWindow(cfg)
             local d = input.Position - tStart
             if math.abs(d.X) + math.abs(d.Y) > 6 then tMoved = true end
             if tMoved then
-                toggleBtn.Position = UDim2.new(tPos.X.Scale, tPos.X.Offset + d.X, tPos.Y.Scale, tPos.Y.Offset + d.Y)
+                W._PlacePill(UDim2.new(tPos.X.Scale, tPos.X.Offset + d.X, tPos.Y.Scale, tPos.Y.Offset + d.Y))
             end
         end, function()
             Spring(tScale, { Scale = 1 }, 4, 0.45)
-            if tMoved then Places.Set("pill", toggleBtn.Position) else W:Toggle() end
+            if tMoved then
+                W._pillPos = toggleBtn.Position
+                Places.Set("pill", W._pillPos)
+            else
+                W:Toggle()
+            end
         end)
     end
     W.ToggleButton = toggleBtn
@@ -4691,6 +4750,20 @@ function WindUI:CreateWindow(cfg)
 		W.Size = s
 	end
 
+	function W:ResetPosition()
+		Places.Clear()
+		local s = userScale.Scale
+		W.IsFullscreen = false
+		W.Maximized = false
+		W.Size = size
+		W.Position = UDim2.new(0.5, -size.X.Offset * s / 2, 0.5, -size.Y.Offset * s / 2)
+		Spring(root, { Size = W.Size, Position = W.Position }, 3.5, 1)
+		if W._PlacePill then W._PlacePill(toggleCfg.Position) end
+		for frame, home in pairs(Places.Kept) do
+			pcall(function() frame.Position = home end)
+		end
+	end
+
 	function W:SetBackgroundImage(img)
 		bgImage.Image = img and (GetIcon(img) or tostring(img)) or ""
 		bgImage.Visible = img ~= nil and img ~= ""
@@ -4713,6 +4786,7 @@ function WindUI:CreateWindow(cfg)
 	function W:SetUIScale(s)
 		s = math.clamp(tonumber(s) or 1, 0.3, 2)
 		Spring(userScale, { Scale = s }, 3.5, 0.9)
+		if not W.IsFullscreen then Spring(root, { Position = W._Fit(W.Position, s) }, 3.5, 1) end
 	end
 
 	function W:SetToTheCenter()
@@ -5213,13 +5287,8 @@ function WindUI:CreateWindow(cfg)
 				W.Size = root.Size
 			end
 			target = saved
-			if vp.X > 0 and vp.Y > 0 then
-				local x = math.clamp(saved.X.Scale * vp.X + saved.X.Offset, math.min(120 - w * s, 0), math.max(vp.X - 120, 0))
-				local y = math.clamp(saved.Y.Scale * vp.Y + saved.Y.Offset, -GetInset().Y, math.max(vp.Y - 60, 0))
-				target = UDim2.fromOffset(x, y)
-			end
 		end
-		root.Position = target
+		root.Position = W._Fit(target)
 		W.Position = target
 	end)
 
