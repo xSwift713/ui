@@ -147,6 +147,11 @@ local function Unpack(a, t)
 	end
 end
 
+local REST = {
+	number = { 1e-3, 1e-2 }, UDim = { 0.2, 4 }, Color3 = { 4e-3, 0.06 }, Vector2 = { 0.3, 5 },
+	UDim2 = { 1e-3, 1e-2, 0.2, 4 },
+}
+
 local function SetProp(obj, prop, value)
 	obj[prop] = value
 end
@@ -167,17 +172,25 @@ local function Spring(obj, props, freq, damp)
 				Springs[obj] = states
 			end
 			local st = states[prop]
+			local there = false
 			if not st or st.t ~= t then
 				local cur = Pack(obj[prop])
-				st = { x = cur or g, v = {}, t = t }
-				for i = 1, #g do st.v[i] = 0 end
-				states[prop] = st
+				there = cur ~= nil
+				for i = 1, #g do there = there and math.abs(cur[i] - g[i]) < 1e-4 end
+				if not there then
+					st = { x = cur or g, v = {}, t = t, e = prop == "Color" and REST.Color3 or REST[t] }
+					for i = 1, #g do st.v[i] = 0 end
+					states[prop] = st
+				end
 			end
-			st.g = g
-			st.f = freq
-			st.d = damp
+			if not there then
+				st.g = g
+				st.f = freq
+				st.d = damp
+			end
 		end
 	end
+	if states and next(states) == nil then Springs[obj] = nil end
 end
 
 local function Set(obj, props)
@@ -198,13 +211,15 @@ local function StepSprings(dt)
 			local h = dt / n
 			local x, v, g = st.x, st.v, st.g
 			local done = true
+			local rest = st.e or REST.number
 			for i = 1, #g do
 				local xi, vi, gi = x[i], v[i], g[i]
 				for _ = 1, n do
 					vi = vi + (-k * (xi - gi) - c * vi) * h
 					xi = xi + vi * h
 				end
-				if math.abs(xi - gi) > 1e-3 or math.abs(vi) > 1e-2 then
+				local at = rest[3] and i % 2 == 0 and 3 or 1
+				if math.abs(xi - gi) > rest[at] or math.abs(vi) > rest[at + 1] then
 					done = false
 				end
 				x[i], v[i] = xi, vi
@@ -841,6 +856,28 @@ local function EffectiveScale(gui)
 	return math.max(s, 0.01)
 end
 
+local Live = { Moving = false, Dirty = {}, After = {} }
+
+function Live.Run(fn)
+	if Live.Moving then Live.Dirty[fn] = true else fn() end
+end
+
+function Live.Flush()
+	if next(Live.Dirty) == nil then return end
+	local list = Live.Dirty
+	Live.Dirty = {}
+	for fn in pairs(list) do SafeCall(fn) end
+end
+
+function Live.Stop()
+	if not Live.Moving then return end
+	Live.Moving = false
+	Live.Flush()
+	local after = Live.After
+	Live.After = {}
+	for fn in pairs(after) do SafeCall(fn) end
+end
+
 local function FollowHeight(frame, source, extra)
 	local function update()
 		local cur = frame.Size
@@ -858,22 +895,23 @@ local function FollowHeight(frame, source, extra)
 			frame.Size = UDim2.new(cur.X.Scale, cur.X.Offset, 0, h)
 		end
 	end
-	source:GetPropertyChangedSignal("AbsoluteSize"):Connect(update)
-	frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(update)
+	local function changed() Live.Run(update) end
+	source:GetPropertyChangedSignal("AbsoluteSize"):Connect(changed)
+	frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(changed)
 	update()
 end
 
 local function FitCanvas(scroll, layout, horizontal, extra)
+	local last
 	local function fit()
+		if Live.Shelf and scroll:IsDescendantOf(Live.Shelf) then return end
 		local size = layout.AbsoluteContentSize
-		local s = EffectiveScale(scroll)
-		if horizontal then
-			scroll.CanvasSize = UDim2.new(0, math.ceil(size.X / s) + extra, 0, 0)
-		else
-			scroll.CanvasSize = UDim2.new(0, 0, 0, math.ceil(size.Y / s) + extra)
-		end
+		local long = math.ceil((horizontal and size.X or size.Y) / EffectiveScale(scroll) - 0.01) + extra
+		if last and math.abs(last - long) < (Live.Moving and 2 or 0.5) then return end
+		last = long
+		scroll.CanvasSize = horizontal and UDim2.new(0, long, 0, 0) or UDim2.new(0, 0, 0, long)
 	end
-	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fit)
+	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function() Live.Run(fit) end)
 	fit()
 	return fit
 end
@@ -3107,7 +3145,12 @@ function Columns.Use(host, container, gap, on, watch)
 	end
 
 	if watch then
-		local function check()
+		local check
+		function check()
+			if Live.Moving then
+				Live.After[check] = true
+				return
+			end
 			local w = watch.AbsoluteSize.X / EffectiveScale(watch)
 			if w < 60 or (w >= Columns.Min) == two then return end
 			two = not two
@@ -3973,19 +4016,22 @@ function WindUI:CreateWindow(cfg)
 		Parent = root,
 	})
 	local fitScale = Create("UIScale", { Name = "FitScale", Scale = 1, Parent = scaler })
-	local function ApplyScale()
+	local scaledAt = 0
+	local function ApplyScale(exact)
 		local w, h = root.Size.X.Offset, root.Size.Y.Offset
 		if w <= 0 or h <= 0 then return end
 		local s = math.min(math.sqrt((w / BASE_SIZE.X) * (h / BASE_SIZE.Y)), w / 520, h / 300)
 		s = math.clamp(s, 0.4, 1.6)
-		if math.abs(s - W.AutoScale) < 0.001 then return end
+		local gap = math.abs(s - W.AutoScale)
+		if gap < 0.001 then return end
+		if Live.Moving and exact ~= true and (gap < 0.025 or os.clock() - scaledAt < 0.05) then return end
+		scaledAt = os.clock()
 		W.AutoScale = s
 		fitScale.Scale = s
 		scaler.Size = UDim2.new(1 / s, 0, 1 / s, 0)
 		if W._onScale then W._onScale(s) end
 	end
-	root:GetPropertyChangedSignal("Size"):Connect(ApplyScale)
-	ApplyScale()
+	ApplyScale(true)
 
 	local shell = Create("Frame", {
 		Name = "Shell",
@@ -4008,6 +4054,76 @@ function WindUI:CreateWindow(cfg)
 		ZIndex = 2,
 		Parent = scaler,
 	})
+
+	local shelf = Instance.new("Folder")
+	shelf.Name = "SiliconHubPages"
+	Live.Shelf = shelf
+	local stillAt, sizing, follow = 0, nil, 0
+	local function Shelve()
+		for _, tab in ipairs(W.Tabs) do
+			local page = tab.UIElements.Container
+			if tab ~= W.SelectedTab and page.Parent == W._pages then page.Parent = shelf end
+		end
+	end
+	local function Unshelve(tab)
+		if tab then
+			if tab.UIElements.Container.Parent == shelf then tab.UIElements.Container.Parent = W._pages end
+			return
+		end
+		local page = shelf:GetChildren()[1]
+		if page then page.Parent = W._pages end
+	end
+	W._Unshelve = Unshelve
+	local function Motion()
+		stillAt = os.clock() + 0.1
+		if Live.Moving then return end
+		Live.Moving = true
+		Shelve()
+	end
+	local function Settle()
+		if not Live.Moving then return end
+		Live.Moving = false
+		ApplyScale(true)
+		Live.Stop()
+		Live.Flush()
+		follow = 5
+	end
+	root:GetPropertyChangedSignal("Size"):Connect(function()
+		if not canvas.Visible then return ApplyScale(true) end
+		Motion()
+		ApplyScale()
+	end)
+	userScale:GetPropertyChangedSignal("Scale"):Connect(function()
+		if canvas.Visible then Motion() end
+	end)
+
+	function W._StepMotion(dt)
+		if sizing then
+			local now = root.Size
+			local w, h = now.X.Offset, now.Y.Offset
+			local part = 1 - math.exp(-dt * 30)
+			local nw, nh = w + (sizing.X - w) * part, h + (sizing.Y - h) * part
+			if math.abs(sizing.X - nw) < 0.6 and math.abs(sizing.Y - nh) < 0.6 then
+				nw, nh = sizing.X, sizing.Y
+				if not sizing.Held then sizing = nil end
+			end
+			if nw ~= w or nh ~= h then root.Size = UDim2.fromOffset(nw, nh) end
+		end
+		if Live.Moving then
+			Live.Flush()
+			local springs = Springs[root]
+			if os.clock() > stillAt and not (springs and springs.Size) and not Springs[userScale] then Settle() end
+		else
+			Unshelve()
+			if follow > 0 then
+				follow = follow - 1
+				W:_MoveIndicator(true)
+			end
+		end
+	end
+	function W._SizeTo(w, h, held)
+		sizing = w and { X = w, Y = h, Held = held } or nil
+	end
 
 	W.Root = root
 	W.Size = root.Size
@@ -4183,7 +4299,7 @@ function WindUI:CreateWindow(cfg)
 		local used = tools.AbsoluteSize.X / EffectiveScale(tools)
 		titleHolder.Size = UDim2.new(1, -math.ceil(used + titleHolder.Position.X.Offset + 24), 1, 0)
 	end
-	tools:GetPropertyChangedSignal("AbsoluteSize"):Connect(FitTitle)
+	tools:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() Live.Run(FitTitle) end)
 	W.TopbarButtons = {}
 
 	local MacColors = { Close = RGB(255, 95, 87), Minimize = RGB(254, 188, 46), Fullscreen = RGB(40, 200, 64) }
@@ -4476,8 +4592,13 @@ function WindUI:CreateWindow(cfg)
 			Spring(P, { Right = right }, 2.5, 0.9)
 		end
 	end
+	local function followTab() W:_MoveIndicator(true) end
 	tabHolder:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-		task.defer(function() W:_MoveIndicator(false) end)
+		if Live.Moving then
+			Live.Dirty[followTab] = true
+		else
+			task.defer(function() W:_MoveIndicator(false) end)
+		end
 	end)
 
 	local function ScrollRoom()
@@ -4526,6 +4647,50 @@ function WindUI:CreateWindow(cfg)
 			if wheelOwn then move() end
 		end)
 	end))
+
+	local glide = { at = 0, wheel = -1, late = 0 }
+	table.insert(W._conns, Connect(UserInputService.InputChanged, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseWheel then glide.wheel, glide.fresh = os.clock(), true end
+	end))
+	function W._StepScroll(dt)
+		local tab = W.SelectedTab
+		local page = tab and tab.UIElements.Page
+		if glide.off or not page then return end
+		local now = page.CanvasPosition.Y
+		local springs = Springs[page]
+		if page ~= glide.page or Live.Moving or springs and springs.CanvasPosition then
+			glide.page, glide.at, glide.goal = page, now, nil
+			return
+		end
+		local by = now - glide.at
+		if math.abs(by) > 0.5 then
+			if os.clock() - glide.wheel < 0.2 then
+				if not glide.fresh then
+					glide.late = glide.late + 1
+					if glide.late > 6 then
+						glide.off = true
+						return
+					end
+				else
+					glide.late = 0
+				end
+				glide.fresh = false
+				local room = math.max(page.CanvasSize.Y.Offset * EffectiveScale(page) - page.AbsoluteSize.Y, 0)
+				if not glide.goal then glide.goal, glide.y = glide.at, glide.at end
+				glide.goal = math.clamp(glide.goal + by, 0, room)
+			else
+				glide.goal = nil
+			end
+		end
+		if glide.goal then
+			glide.y = glide.y + (glide.goal - glide.y) * (1 - math.exp(-dt * 16))
+			local done = math.abs(glide.goal - glide.y) < 0.6
+			if done then glide.y = glide.goal end
+			page.CanvasPosition = Vector2.new(page.CanvasPosition.X, glide.y)
+			if done then glide.goal = nil end
+		end
+		glide.at = page.CanvasPosition.Y
+	end
 
 	local showTitle = cfg.ShowTabTitle ~= false
 	local headerH = showTitle and 40 or 0
@@ -4588,6 +4753,7 @@ function WindUI:CreateWindow(cfg)
 		ZIndex = 3,
 		Parent = content,
 	})
+	W._pages = pages
 
 	function W._Fit(pos, s)
 		s = s or userScale.Scale
@@ -4649,14 +4815,17 @@ function WindUI:CreateWindow(cfg)
 		if W.IsFullscreen or not W.Resizable then return false end
 		rsStart = input.Position
 		rsSize = root.AbsoluteSize
+		Set(root, { Size = root.Size, Position = root.Position })
 	end, function(input)
 		local s = math.max(userScale.Scale, 0.01)
 		local w = math.clamp((rsSize.X + input.Position.X - rsStart.X) / s, W.MinSize.X, W.MaxSize.X)
 		local h = math.clamp((rsSize.Y + input.Position.Y - rsStart.Y) / s, W.MinSize.Y, W.MaxSize.Y)
-		root.Size = UDim2.fromOffset(w, h)
-		W.Size = root.Size
+		W.Size = UDim2.fromOffset(w, h)
+		W._SizeTo(w, h, true)
 	end, function()
-		W.Position = W._Fit(root.Position)
+		local s = userScale.Scale
+		W._SizeTo(W.Size.X.Offset, W.Size.Y.Offset)
+		W.Position = Places.Clamp(gui, root.Position, W.Size.X.Offset * s, W.Size.Y.Offset * s)
 		Spring(root, { Position = W.Position }, 5, 1)
 		Places.Set("window_wide", W.Position, W.Size)
 	end)
@@ -4981,6 +5150,10 @@ function WindUI:CreateWindow(cfg)
 		if W.Destroyed then return end
 		for _, fn in ipairs(W._destroy) do SafeCall(fn) end
 		W.Destroyed = true
+		if Live.Shelf == shelf then
+			Live.Moving, Live.Dirty, Live.After, Live.Shelf = false, {}, {}, nil
+		end
+		shelf:Destroy()
 		W:_SetAcrylic(false)
 		W._reveal = false
 		canvas.Visible = false
@@ -5021,12 +5194,14 @@ function WindUI:CreateWindow(cfg)
 	end
 
 	function W:SetSize(s)
+		W._SizeTo()
 		Spring(root, { Size = s }, 3.5, 0.85)
 		W.Size = s
 	end
 
 	function W:ResetPosition()
 		Places.Clear()
+		W._SizeTo()
 		local s = userScale.Scale
 		W.IsFullscreen = false
 		W.Maximized = false
@@ -5075,8 +5250,9 @@ function WindUI:CreateWindow(cfg)
 
 	local restoreSize, restorePos
 	function W:ToggleFullscreen()
+		W._SizeTo()
 		if not W.IsFullscreen then
-			restoreSize, restorePos = root.Size, root.Position
+			restoreSize, restorePos = W.Size, W.Position
 			local vp = gui.AbsoluteSize
 			local s = userScale.Scale
 			W.IsFullscreen = true
@@ -5084,11 +5260,11 @@ function WindUI:CreateWindow(cfg)
 			Spring(root, {
 				Position = UDim2.new(0, 8, 0, 8),
 				Size = UDim2.fromOffset((vp.X - 16) / s, (vp.Y - 16) / s),
-			}, 3.2, 0.82)
+			}, 3.4, 1)
 		else
 			W.IsFullscreen = false
 			W.Maximized = false
-			Spring(root, { Position = restorePos, Size = restoreSize }, 3.2, 0.82)
+			Spring(root, { Position = restorePos, Size = restoreSize }, 3.4, 1)
 		end
 	end
 
@@ -5408,6 +5584,7 @@ function WindUI:CreateWindow(cfg)
 		local tab = type(t) == "number" and W.Tabs[t] or t
 		if type(tab) ~= "table" or tab.Locked then return end
 		local same = W.SelectedTab == tab
+		W._Unshelve(tab)
 		W.SelectedTab = tab
 		W.CurrentTab = tab.Index
 		for _, other in ipairs(W.Tabs) do
@@ -5484,6 +5661,8 @@ function WindUI:CreateWindow(cfg)
 	function W:_Step(dt)
 		if W.Destroyed then return end
 		local visible = root.Visible and not W.Closed
+		W._StepMotion(dt)
+		if visible and canvas.Visible then W._StepScroll(dt) end
 		if visible then
 			if W._reveal and animScale.Scale >= 0.85 then
 				W._reveal = false
@@ -5499,7 +5678,8 @@ function WindUI:CreateWindow(cfg)
 		if W._pillBars and toggleBtn.Visible then
 			W._pillClock = (W._pillClock or 0) + dt
 			for i, bar in ipairs(W._pillBars) do
-				bar.Size = UDim2.fromOffset(3, math.floor(10 + 5 * math.sin(W._pillClock * 4 + i * 1.7) + 0.5))
+				local tall = math.floor(10 + 5 * math.sin(W._pillClock * 4 + i * 1.7) + 0.5)
+				if bar.Size.Y.Offset ~= tall then bar.Size = UDim2.fromOffset(3, tall) end
 			end
 		end
 		if openBtn and openBtn.Visible and W._openStrokeGrad then
