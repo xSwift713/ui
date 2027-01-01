@@ -859,7 +859,23 @@ local function FollowHeight(frame, source, extra)
 		end
 	end
 	source:GetPropertyChangedSignal("AbsoluteSize"):Connect(update)
+	frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(update)
 	update()
+end
+
+local function FitCanvas(scroll, layout, horizontal, extra)
+	local function fit()
+		local size = layout.AbsoluteContentSize
+		local s = EffectiveScale(scroll)
+		if horizontal then
+			scroll.CanvasSize = UDim2.new(0, math.ceil(size.X / s) + extra, 0, 0)
+		else
+			scroll.CanvasSize = UDim2.new(0, 0, 0, math.ceil(size.Y / s) + extra)
+		end
+	end
+	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fit)
+	fit()
+	return fit
 end
 
 local function Ripple(fx)
@@ -2120,11 +2136,10 @@ function Elements.Dropdown(host, cfg)
 		BorderSizePixel = 0,
 		ScrollBarThickness = 2,
 		CanvasSize = UDim2.new(0, 0, 0, 0),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		Theme = { ScrollBarImageColor3 = "SubText" },
 		Parent = menu,
 	})
-	List(list, 2)
+	FitCanvas(list, List(list, 2), false, 0)
 
 	local items = {}
 	local function listHeight()
@@ -3216,7 +3231,10 @@ WindUI.Strings = setmetatable({}, { __index = {
 	Anonymous = "Anonymous",
 } })
 
-local TOPBAR = 52
+local TOPBAR = 48
+local TABBAR = 46
+local FOOTER = 30
+local BASE_SIZE = Vector2.new(820, 480)
 local SUBBAR = 40
 
 local function ShowDialog(parent, cfg, z, radius)
@@ -3770,7 +3788,7 @@ function WindUI:CreateWindow(cfg)
 	if cfg.Acrylic then self.Acrylic = true end
 	if cfg.Font then self:SetFont(cfg.Font) end
 
-	local size = cfg.Size or UDim2.fromOffset(600, 520)
+	local size = cfg.Size or UDim2.fromOffset(BASE_SIZE.X, BASE_SIZE.Y)
 	Places.Load(cfg.Folder or cfg.Title or "LiquidGlass")
 	local W = setmetatable({
 		Title = cfg.Title or "LiquidGlass",
@@ -3785,10 +3803,10 @@ function WindUI:CreateWindow(cfg)
 		IsFullscreen = false,
 		Maximized = false,
 		Resizable = cfg.Resizable ~= false,
-		MinSize = cfg.MinSize or Vector2.new(460, 340),
-		MaxSize = cfg.MaxSize or Vector2.new(1200, 860),
+		MinSize = cfg.MinSize or Vector2.new(360, 220),
+		MaxSize = cfg.MaxSize or Vector2.new(1600, 940),
 		ToggleKey = WindUI.ParseKey(cfg.ToggleKey),
-		SideBarWidth = cfg.SideBarWidth or 162,
+		AutoScale = 1,
 		UIElements = {},
 		_open = {}, _close = {}, _destroy = {}, _conns = {},
 		_sideOrder = 0,
@@ -3801,7 +3819,6 @@ function WindUI:CreateWindow(cfg)
 	table.insert(self.Windows, W)
 	self.Window = W
 	local R = cfg.Radius or 20
-	local sideW = W.SideBarWidth
 
 	local gui = NewScreenGui("LiquidGlass", 10000)
 	W.ScreenGui = gui
@@ -3822,6 +3839,20 @@ function WindUI:CreateWindow(cfg)
 		BackgroundTransparency = 1,
 		Parent = root,
 	})
+	local fitScale = Create("UIScale", { Name = "FitScale", Scale = 1, Parent = scaler })
+	local function ApplyScale()
+		local w, h = root.Size.X.Offset, root.Size.Y.Offset
+		if w <= 0 or h <= 0 then return end
+		local s = math.min(math.sqrt((w / BASE_SIZE.X) * (h / BASE_SIZE.Y)), w / 520, h / 300)
+		s = math.clamp(s, 0.4, 1.6)
+		if math.abs(s - W.AutoScale) < 0.001 then return end
+		W.AutoScale = s
+		fitScale.Scale = s
+		scaler.Size = UDim2.new(1 / s, 0, 1 / s, 0)
+		if W._onScale then W._onScale(s) end
+	end
+	root:GetPropertyChangedSignal("Size"):Connect(ApplyScale)
+	ApplyScale()
 
 	local shell = Create("Frame", {
 		Name = "Shell",
@@ -3907,28 +3938,32 @@ function WindUI:CreateWindow(cfg)
 		ZIndex = 5,
 		Parent = canvas,
 	})
-	Create("Frame", {
-		Name = "Line",
-		Position = UDim2.new(0, 2, 0, TOPBAR - 1),
-		Size = UDim2.new(1, -4, 0, 1),
-		BorderSizePixel = 0,
-		BackgroundTransparency = 0.72,
-		ZIndex = 5,
-		Theme = { BackgroundColor3 = "Stroke" },
-		Parent = canvas,
-	})
 	local mac = cfg.Topbar and cfg.Topbar.ButtonsType == "Mac"
 	local titleHolder = Create("Frame", {
 		Name = "TitleHolder",
-		Position = UDim2.new(0, mac and 84 or 20, 0, 0),
-		Size = UDim2.new(1, -(mac and 84 or 18) - 150, 1, 0),
+		Position = UDim2.new(0, mac and 82 or 16, 0, 0),
+		Size = UDim2.new(1, -240, 1, 0),
 		BackgroundTransparency = 1,
+		ClipsDescendants = true,
 		ZIndex = 5,
 		Parent = topbar,
 	})
 	List(titleHolder, 10, true, { VerticalAlignment = Enum.VerticalAlignment.Center })
+	Padding(0, 0, 2, 0, titleHolder)
 	local windowIcon
-	if cfg.ShowIcon ~= false and cfg.Icon and GetIcon(cfg.Icon) then
+	if cfg.SidebarImage and cfg.ShowIcon ~= false then
+		windowIcon = Create("ImageLabel", {
+			Name = "Picture",
+			Size = UDim2.new(0, 36, 0, 36),
+			BackgroundTransparency = 1,
+			ScaleType = Enum.ScaleType.Fit,
+			Image = GetIcon(cfg.SidebarImage) or tostring(cfg.SidebarImage),
+			LayoutOrder = 1,
+			ZIndex = 5,
+			Parent = titleHolder,
+		})
+		Corner(10, windowIcon)
+	elseif cfg.ShowIcon ~= false and cfg.Icon and GetIcon(cfg.Icon) then
 		if IsLucide(cfg.Icon) and cfg.IconThemed ~= false then
 			local chip = Create("Frame", {
 				Name = "IconChip",
@@ -3966,13 +4001,13 @@ function WindUI:CreateWindow(cfg)
 	})
 	List(titles, 8, true, { VerticalAlignment = Enum.VerticalAlignment.Center })
 	local titleLabel = Text({
-		Name = "Title", Text = W.Title, Font = "Bold", TextSize = 17, ZIndex = 5, LayoutOrder = 1,
+		Name = "Title", Text = W.Title, Font = "Bold", TextSize = 18, ZIndex = 5, LayoutOrder = 1,
 		Size = UDim2.new(0, 0, 0, 20), AutomaticSize = Enum.AutomaticSize.X, Parent = titles,
 		Theme = { TextColor3 = function() return WHITE end },
 	})
 	Bind(Create("UIGradient", { Parent = titleLabel }), { Color = TitleSequence })
 	local authorLabel = Text({
-		Name = "Author", Text = W.Author or "", Font = "Regular", TextSize = 11, ZIndex = 5, LayoutOrder = 2,
+		Name = "Author", Text = W.Author or "", Font = "Regular", TextSize = 12, ZIndex = 5, LayoutOrder = 2,
 		Size = UDim2.new(0, 0, 0, 14), AutomaticSize = Enum.AutomaticSize.X, Visible = W.Author ~= nil and W.Author ~= "",
 		Theme = { TextColor3 = "SubText" }, Parent = titles,
 	})
@@ -3987,31 +4022,35 @@ function WindUI:CreateWindow(cfg)
 	})
 	List(tagHolder, 6, true, { VerticalAlignment = Enum.VerticalAlignment.Center })
 
-	local buttons = Create("Frame", {
-		Name = "Buttons",
-		AnchorPoint = mac and Vector2.new(0, 0.5) or Vector2.new(1, 0.5),
-		Position = mac and UDim2.new(0, 18, 0.5, 0) or UDim2.new(1, -14, 0.5, 0),
-		Size = UDim2.new(0, 0, 0, 30),
-		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundTransparency = 1,
-		ZIndex = 6,
-		Parent = topbar,
-	})
-	List(buttons, mac and 8 or 6, true, {
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		HorizontalAlignment = mac and Enum.HorizontalAlignment.Left or Enum.HorizontalAlignment.Right,
-	})
-	local customButtons = Create("Frame", {
-		Name = "Custom",
+	local function Row(name, parent, order, gap, props)
+		local p = {
+			Name = name,
+			Size = UDim2.new(0, 0, 0, 30),
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundTransparency = 1,
+			LayoutOrder = order,
+			ZIndex = 6,
+			Parent = parent,
+		}
+		for k, v in pairs(props or {}) do p[k] = v end
+		local row = Create("Frame", p)
+		List(row, gap, true, { VerticalAlignment = Enum.VerticalAlignment.Center })
+		return row
+	end
+	local tools = Row("Tools", topbar, 0, 4, {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = mac and UDim2.new(1, -14, 0.5, 0) or UDim2.new(1, -124, 0.5, 0),
-		Size = UDim2.new(0, 0, 0, 30),
-		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundTransparency = 1,
-		ZIndex = 6,
-		Parent = topbar,
+		Position = UDim2.new(1, -12, 0.5, 0),
 	})
-	List(customButtons, 6, true, { VerticalAlignment = Enum.VerticalAlignment.Center, HorizontalAlignment = Enum.HorizontalAlignment.Right })
+	local customButtons = Row("Custom", tools, 1, 4)
+	local buttons = mac and Row("Buttons", topbar, 0, 8, {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 18, 0.5, 0),
+	}) or Row("Buttons", tools, 6, 4)
+	local function FitTitle()
+		local used = tools.AbsoluteSize.X / EffectiveScale(tools)
+		titleHolder.Size = UDim2.new(1, -math.ceil(used + titleHolder.Position.X.Offset + 24), 1, 0)
+	end
+	tools:GetPropertyChangedSignal("AbsoluteSize"):Connect(FitTitle)
 	W.TopbarButtons = {}
 
 	local MacColors = { Close = RGB(255, 95, 87), Minimize = RGB(254, 188, 46), Fullscreen = RGB(40, 200, 64) }
@@ -4029,19 +4068,19 @@ function WindUI:CreateWindow(cfg)
 				BackgroundColor3 = function(t) return (st.Hover and danger) and t.Error or t.Element end,
 				BackgroundTransparency = function(t)
 					if st.Hover then return danger and 0.1 or math.max(t.ElementT - 0.1, 0) end
-					return t.ElementT
+					return 1
 				end,
 			},
 			Parent = parent,
 		})
-		Corner(UDim.new(1, 0), b)
-		if not macStyle then Rim(b, "ElementStrokeT") end
-		local ic = IconImage(icon, macStyle and 9 or 15, {
+		Corner(macStyle and UDim.new(1, 0) or 9, b)
+		local ic = IconImage(icon, macStyle and 9 or (order or 0) >= 20 and 18 or 15, {
 			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), ZIndex = 7,
 			ImageTransparency = macStyle and 1 or 0,
 			Theme = { ImageColor3 = function(t)
 				if macStyle then return RGB(60, 30, 20) end
-				return (st.Hover and danger) and WHITE or t.Text
+				if st.Hover then return danger and WHITE or t.Text end
+				return Mix(t.SubText, t.Text, 0.35)
 			end },
 			Parent = b,
 		})
@@ -4063,44 +4102,25 @@ function WindUI:CreateWindow(cfg)
 		return b
 	end
 
-	local sidebar = Create("Frame", {
-		Name = "Sidebar",
-		Position = UDim2.new(0, 8, 0, TOPBAR + 6),
-		Size = UDim2.new(0, sideW, 1, -(TOPBAR + 14)),
+	local tabBar = Create("Frame", {
+		Name = "TabBar",
+		Position = UDim2.new(0, 12, 0, TOPBAR),
+		Size = UDim2.new(1, -24, 0, TABBAR),
+		ClipsDescendants = true,
 		ZIndex = 3,
 		Theme = { BackgroundColor3 = "Panel", BackgroundTransparency = "PanelT" },
 		Parent = canvas,
 	})
-	Corner(14, sidebar)
-	Rim(sidebar, "ElementStrokeT")
-	Padding(6, 6, 6, 6, sidebar)
-	W.UIElements.Sidebar = sidebar
+	Corner(14, tabBar)
+	Rim(tabBar, "ElementStrokeT")
+	W.UIElements.Sidebar = tabBar
+	W.UIElements.TabBar = tabBar
 
-	local yOff = 0
-	local picture, searchField
-	if cfg.SidebarImage then
-		picture = Create("ImageLabel", {
-			Name = "Picture",
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 2),
-			Size = UDim2.new(0, 104, 0, 104),
-			BackgroundTransparency = 1,
-			ScaleType = Enum.ScaleType.Fit,
-			Image = GetIcon(cfg.SidebarImage) or tostring(cfg.SidebarImage),
-			ZIndex = 3,
-			Parent = sidebar,
-		})
-		Corner(12, picture)
-	end
 	local searchBox
 	if not cfg.HideSearchBar then
-		local sf = Field(sidebar, { Size = UDim2.new(1, 0, 0, 36), ZIndex = 3 })
+		local opened, closedAt = false, 0
+		local sf = Field(tools, { Size = UDim2.new(0, 0, 0, 30), ClipsDescendants = true, Visible = false, LayoutOrder = 2, ZIndex = 6 })
 		Rim(sf, "ElementStrokeT")
-		searchField = sf
-		IconImage("search", 14, {
-			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -13, 0.5, 0), ZIndex = 3,
-			Theme = { ImageColor3 = "Placeholder" }, Parent = sf,
-		})
 		searchBox = Create("TextBox", {
 			Name = "Search",
 			Text = "",
@@ -4108,41 +4128,132 @@ function WindUI:CreateWindow(cfg)
 			ClearTextOnFocus = false,
 			BackgroundTransparency = 1,
 			Position = UDim2.new(0, 11, 0, 0),
-			Size = UDim2.new(1, -42, 1, 0),
+			Size = UDim2.new(1, -18, 1, 0),
 			TextSize = 13,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			Font = "Medium",
 			TextXAlignment = Enum.TextXAlignment.Left,
-			ZIndex = 3,
+			ZIndex = 6,
 			Theme = { TextColor3 = "Text", PlaceholderColor3 = "Placeholder" },
 			Parent = sf,
 		})
-		yOff = 44
+		local function show(on)
+			if on == opened then return end
+			opened = on
+			if on then
+				sf.Visible = true
+			else
+				closedAt = tick()
+				task.delay(0.35, function() if not opened then sf.Visible = false end end)
+			end
+			Spring(sf, { Size = UDim2.new(0, on and 190 or 0, 0, 30) }, 4, 1)
+		end
+		TopButton(tools, "Search", "search", 20, function()
+			if opened then
+				searchBox.Text = ""
+				show(false)
+			elseif tick() - closedAt > 0.3 then
+				show(true)
+				searchBox:CaptureFocus()
+			end
+		end).LayoutOrder = 3
+		searchBox.FocusLost:Connect(function()
+			if searchBox.Text == "" then show(false) end
+		end)
 	end
 
-	local userH = 0
+	local gear = TopButton(tools, "Settings", "settings", 20, function()
+		if W._settingsTab then W:SelectTab(W._settingsTab) end
+	end)
+	gear.LayoutOrder = 4
+	gear.Visible = false
+	if not mac then
+		local sep = Create("Frame", {
+			Name = "Separator",
+			Size = UDim2.new(0, 9, 0, 20),
+			BackgroundTransparency = 1,
+			LayoutOrder = 5,
+			ZIndex = 6,
+			Parent = tools,
+		})
+		Create("Frame", {
+			Name = "Line",
+			Position = UDim2.new(0, 4, 0, 0),
+			Size = UDim2.new(0, 1, 1, 0),
+			BorderSizePixel = 0,
+			BackgroundTransparency = 0.8,
+			ZIndex = 6,
+			Theme = { BackgroundColor3 = "Text" },
+			Parent = sep,
+		})
+	end
+
+	local footer = Create("Frame", {
+		Name = "Footer",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 0, 1, 0),
+		Size = UDim2.new(1, 0, 0, FOOTER),
+		BackgroundTransparency = 1,
+		ZIndex = 5,
+		Parent = canvas,
+	})
+	Create("Frame", {
+		Name = "Line",
+		Position = UDim2.new(0, 2, 0, 0),
+		Size = UDim2.new(1, -4, 0, 1),
+		BorderSizePixel = 0,
+		BackgroundTransparency = 0.72,
+		ZIndex = 5,
+		Theme = { BackgroundColor3 = "Stroke" },
+		Parent = footer,
+	})
+	local keyChip = Create("TextButton", {
+		Name = "Key",
+		Text = "",
+		AutoButtonColor = false,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -28, 0.5, 0),
+		Size = UDim2.new(0, 0, 0, 22),
+		AutomaticSize = Enum.AutomaticSize.X,
+		ZIndex = 5,
+		Theme = { BackgroundColor3 = "Element", BackgroundTransparency = "ElementT" },
+		Parent = footer,
+	})
+	Corner(7, keyChip)
+	Rim(keyChip, "ElementStrokeT")
+	Padding(0, 0, 14, 14, keyChip)
+	local keyLabel = Text({
+		Name = "Title", Text = "", Font = "Regular", TextSize = 11, ZIndex = 5,
+		Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X,
+		Theme = { TextColor3 = "SubText" }, Parent = keyChip,
+	})
+	local function ShowKey()
+		local name = W.ToggleKey and W.ToggleKey.Name or ""
+		keyLabel.Text = name:gsub("Control$", "Ctrl"):gsub("^(%u%l+)(%u)", "%1 %2")
+		keyChip.Visible = name ~= "" and name ~= "Unknown"
+	end
+	ShowKey()
+	keyChip.MouseButton1Click:Connect(function() W:Close() end)
+
 	local userCfg = cfg.User or {}
 	if userCfg.Enabled then
-		userH = 56
 		local card = Create("TextButton", {
 			Name = "User",
 			Text = "",
 			AutoButtonColor = false,
-			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.new(0, 0, 1, 0),
-			Size = UDim2.new(1, 0, 0, 48),
-			ZIndex = 3,
-			Theme = { BackgroundColor3 = "Element", BackgroundTransparency = "ElementT" },
-			Parent = sidebar,
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 14, 0, 0),
+			Size = UDim2.new(0, 0, 1, 0),
+			AutomaticSize = Enum.AutomaticSize.X,
+			ZIndex = 5,
+			Parent = footer,
 		})
-		Corner(12, card)
-		Rim(card, "ElementStrokeT")
+		List(card, 8, true, { VerticalAlignment = Enum.VerticalAlignment.Center })
 		local avatar = Create("ImageLabel", {
 			Name = "Avatar",
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, 8, 0.5, 0),
-			Size = UDim2.new(0, 32, 0, 32),
-			ZIndex = 3,
+			Size = UDim2.new(0, 20, 0, 20),
+			LayoutOrder = 1,
+			ZIndex = 5,
 			Theme = { BackgroundColor3 = "Track", BackgroundTransparency = "TrackT" },
 			Image = userCfg.Anonymous and (GetIcon("user") or "")
 				or ("rbxthumb://type=AvatarHeadShot&id=" .. tostring(LocalPlayer.UserId) .. "&w=150&h=150"),
@@ -4151,13 +4262,8 @@ function WindUI:CreateWindow(cfg)
 		Corner(UDim.new(1, 0), avatar)
 		Text({
 			Text = userCfg.Anonymous and WindUI.Strings.Anonymous or LocalPlayer.DisplayName,
-			Font = "SemiBold", TextSize = 13, ZIndex = 3, TextTruncate = Enum.TextTruncate.AtEnd,
-			Position = UDim2.new(0, 48, 0, 8), Size = UDim2.new(1, -54, 0, 16), Parent = card,
-		})
-		Text({
-			Text = userCfg.Anonymous and "@anonymous" or ("@" .. LocalPlayer.Name),
-			Font = "Regular", TextSize = 12, ZIndex = 3, TextTruncate = Enum.TextTruncate.AtEnd,
-			Position = UDim2.new(0, 48, 0, 25), Size = UDim2.new(1, -54, 0, 14),
+			Font = "SemiBold", TextSize = 12, ZIndex = 5, LayoutOrder = 2,
+			Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X,
 			Theme = { TextColor3 = "SubText" }, Parent = card,
 		})
 		card.MouseButton1Click:Connect(function() SafeCall(userCfg.Callback) end)
@@ -4165,33 +4271,21 @@ function WindUI:CreateWindow(cfg)
 
 	local tabScroll = Create("ScrollingFrame", {
 		Name = "Tabs",
-		Position = UDim2.new(0, 0, 0, yOff),
-		Size = UDim2.new(1, 0, 1, -(yOff + userH)),
+		Size = UDim2.new(1, 0, 1, 0),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		ScrollBarThickness = 0,
+		ScrollBarThickness = 2,
+		ScrollBarImageTransparency = 0.3,
+		ScrollingDirection = Enum.ScrollingDirection.X,
+		ElasticBehavior = Enum.ElasticBehavior.Never,
 		CanvasSize = UDim2.new(0, 0, 0, 0),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ZIndex = 3,
-		Parent = sidebar,
+		Theme = { ScrollBarImageColor3 = "SubText" },
+		Parent = tabBar,
 	})
-
-	local pictureShown
-	local function LayoutSidebar()
-		local show = picture ~= nil and root.Size.Y.Offset >= 420
-		if show == pictureShown then return end
-		pictureShown = show
-		local top = show and 112 or 0
-		if picture then picture.Visible = show end
-		if searchField then searchField.Position = UDim2.new(0, 0, 0, top) end
-		tabScroll.Position = UDim2.new(0, 0, 0, top + yOff)
-		tabScroll.Size = UDim2.new(1, 0, 1, -(top + yOff + userH))
-	end
-	root:GetPropertyChangedSignal("Size"):Connect(LayoutSidebar)
-	LayoutSidebar()
 	local indicator = Create("Frame", {
 		Name = "Indicator",
-		Size = UDim2.new(1, 0, 0, 0),
+		Size = UDim2.new(0, 0, 1, -12),
 		Visible = false,
 		ZIndex = 3,
 		BackgroundColor3 = WHITE,
@@ -4201,71 +4295,111 @@ function WindUI:CreateWindow(cfg)
 	Corner(10, indicator)
 	Rim(indicator, function(t) return math.max(t.ElementStrokeT - 0.3, 0) end)
 	Sheen(indicator, 10, 3)
-	local indBar = AccentFill(indicator, {
-		Name = "Bar",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 2, 0.5, 0),
-		Size = UDim2.new(0, 4, 0.62, 0),
-		ZIndex = 4,
-	})
-	Corner(UDim.new(1, 0), indBar)
 	local tabHolder = Create("Frame", {
 		Name = "Holder",
-		Size = UDim2.new(1, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
+		Position = UDim2.new(0, 6, 0, 6),
+		Size = UDim2.new(0, 0, 1, -12),
+		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
 		ZIndex = 4,
 		Parent = tabScroll,
 	})
-	List(tabHolder, 4)
+	local fitTabs = FitCanvas(tabScroll, List(tabHolder, 4, true, { VerticalAlignment = Enum.VerticalAlignment.Center }), true, 12)
 	W.UIElements.TabHolder = tabHolder
 
-	local P = { Top = 0, Bottom = 0 }
+	local P = { Left = 0, Right = 0 }
 	SpringHooks[P] = function(p)
-		indicator.Position = UDim2.new(0, 0, 0, p.Top)
-		indicator.Size = UDim2.new(1, 0, 0, math.max(p.Bottom - p.Top, 6))
+		indicator.Position = UDim2.new(0, 6 + p.Left, 0, 6)
+		indicator.Size = UDim2.new(0, math.max(p.Right - p.Left, 6), 1, -12)
 	end
 	local indTry = 0
 	function W:_MoveIndicator(instant)
 		local tab = W.SelectedTab
-		if not tab or not tab.Frame.Visible then
+		if not tab or not tab.Frame.Visible or not tab.Frame.Parent.Visible then
 			indicator.Visible = false
 			return
 		end
 		local btn = tab.Frame
-		if btn.AbsoluteSize.Y <= 0 then
+		if btn.AbsoluteSize.X <= 0 then
 			indTry = indTry + 1
 			if indTry < 30 then task.delay(0.03, function() W:_MoveIndicator(instant) end) end
 			return
 		end
 		indTry = 0
 		local s = EffectiveScale(tabHolder)
-		local top = (btn.AbsolutePosition.Y - tabHolder.AbsolutePosition.Y) / s
-		local bottom = top + btn.AbsoluteSize.Y / s
+		local left = (btn.AbsolutePosition.X - tabHolder.AbsolutePosition.X) / s
+		local right = left + btn.AbsoluteSize.X / s
 		if instant or not indicator.Visible then
 			indicator.Visible = true
-			Set(P, { Top = top, Bottom = bottom })
+			Set(P, { Left = left, Right = right })
 			SpringHooks[P](P)
 			return
 		end
-		if top > P.Top then
-			Spring(P, { Bottom = bottom }, 5, 0.75)
-			Spring(P, { Top = top }, 2.5, 0.9)
+		if left > P.Left then
+			Spring(P, { Right = right }, 5, 0.75)
+			Spring(P, { Left = left }, 2.5, 0.9)
 		else
-			Spring(P, { Top = top }, 5, 0.75)
-			Spring(P, { Bottom = bottom }, 2.5, 0.9)
+			Spring(P, { Left = left }, 5, 0.75)
+			Spring(P, { Right = right }, 2.5, 0.9)
 		end
 	end
 	tabHolder:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		task.defer(function() W:_MoveIndicator(false) end)
 	end)
 
+	local function ScrollRoom()
+		return math.max(tabScroll.CanvasSize.X.Offset * EffectiveScale(tabScroll) - tabScroll.AbsoluteSize.X, 0)
+	end
+	local showToken = 0
+	function W:_ShowTab(tab)
+		showToken = showToken + 1
+		local my = showToken
+		local function bring(left)
+			if my ~= showToken or W.Destroyed or not tab.Frame.Visible then return end
+			local edge = 30 * EffectiveScale(tabScroll)
+			local x = tab.Frame.AbsolutePosition.X - tabScroll.AbsolutePosition.X
+			local w, view = tab.Frame.AbsoluteSize.X, tabScroll.AbsoluteSize.X
+			if w <= 0 or view <= 0 then return end
+			local by = 0
+			if x < 0 then by = x - edge elseif x + w > view then by = x + w + edge - view end
+			if by == 0 then return end
+			local at = tabScroll.CanvasPosition.X
+			local goal = math.clamp(at + by, 0, ScrollRoom())
+			if math.abs(goal - at) < 1 then return end
+			Spring(tabScroll, { CanvasPosition = Vector2.new(goal, 0) }, 3.2, 1)
+			if left > 0 then task.delay(0.5, function() bring(left - 1) end) end
+		end
+		bring(2)
+	end
+
+	local wheelGoal, wheelOwn
+	table.insert(W._conns, Connect(UserInputService.InputChanged, function(input)
+		if input.UserInputType ~= Enum.UserInputType.MouseWheel then return end
+		if W.Destroyed or W.Closed or not canvas.Visible then return end
+		local m, p, sz = MousePos(), tabBar.AbsolutePosition, tabBar.AbsoluteSize
+		if m.X < p.X or m.Y < p.Y or m.X > p.X + sz.X or m.Y > p.Y + sz.Y then return end
+		local room, before = ScrollRoom(), tabScroll.CanvasPosition.X
+		if room <= 0 then return end
+		local by = -input.Position.Z * 90
+		local function move()
+			local moving = Springs[tabScroll] and Springs[tabScroll].CanvasPosition
+			wheelGoal = math.clamp((moving and wheelGoal or tabScroll.CanvasPosition.X) + by, 0, room)
+			Spring(tabScroll, { CanvasPosition = Vector2.new(wheelGoal, 0) }, 4, 1)
+		end
+		if wheelOwn then return move() end
+		if (by < 0 and before < 2) or (by > 0 and before > room - 2) then return end
+		task.delay(0.1, function()
+			if wheelOwn == nil then wheelOwn = math.abs(tabScroll.CanvasPosition.X - before) < 0.5 end
+			if wheelOwn then move() end
+		end)
+	end))
+
 	local showTitle = cfg.ShowTabTitle ~= false
 	local headerH = showTitle and 40 or 0
 	local content = Create("Frame", {
 		Name = "Content",
-		Position = UDim2.new(0, sideW + 22, 0, TOPBAR + (cfg.ShowTabTitle ~= false and -4 or 4)),
-		Size = UDim2.new(1, -(sideW + 30), 1, -(TOPBAR + 12)),
+		Position = UDim2.new(0, 14, 0, TOPBAR + TABBAR + 6),
+		Size = UDim2.new(1, -22, 1, -(TOPBAR + TABBAR + FOOTER + 8)),
 		BackgroundTransparency = 1,
 		ZIndex = 3,
 		Parent = canvas,
@@ -4342,7 +4476,7 @@ function WindUI:CreateWindow(cfg)
 		Spring(root, { Position = target }, 9, 1)
 		W.Position = target
 	end, function()
-		if dragged then Places.Set("window", W.Position, W.Size) end
+		if dragged then Places.Set("window_wide", W.Position, W.Size) end
 	end)
 
 	local grip = Create("TextButton", {
@@ -4357,19 +4491,26 @@ function WindUI:CreateWindow(cfg)
 		Visible = W.Resizable,
 		Parent = canvas,
 	})
-	for i, len in ipairs({ 10, 5 }) do
+	for _, p in ipairs({ { 0, 0 }, { 1, 0 }, { 2, 0 }, { 0, 1 }, { 1, 1 }, { 0, 2 } }) do
 		Create("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0, 11 + (i - 1) * 2, 0, 11 + (i - 1) * 2),
-			Size = UDim2.new(0, len, 0, 2),
-			Rotation = -45,
+			Name = "Dot",
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -7 - p[1] * 4, 1, -7 - p[2] * 4),
+			Size = UDim2.new(0, 2, 0, 2),
 			BorderSizePixel = 0,
 			ZIndex = 40,
 			Theme = { BackgroundColor3 = "SubText" },
-			BackgroundTransparency = 0.4,
+			BackgroundTransparency = 0.25,
 			Parent = grip,
 		})
 	end
+	function W._onScale(s)
+		local size = math.max(24, 20 / s)
+		grip.Size = UDim2.new(0, size, 0, size)
+		FitTitle()
+		fitTabs()
+	end
+	W._onScale(W.AutoScale)
 	local rsStart, rsSize
 	OnDrag(grip, function(input)
 		if W.IsFullscreen or not W.Resizable then return false end
@@ -4384,7 +4525,7 @@ function WindUI:CreateWindow(cfg)
 	end, function()
 		W.Position = W._Fit(root.Position)
 		Spring(root, { Position = W.Position }, 5, 1)
-		Places.Set("window", W.Position, W.Size)
+		Places.Set("window_wide", W.Position, W.Size)
 	end)
 
     local openCfg = {
@@ -4727,6 +4868,7 @@ function WindUI:CreateWindow(cfg)
 
 	function W:SetToggleKey(key)
 		W.ToggleKey = WindUI.ParseKey(key)
+		ShowKey()
 	end
 
 	function W:SetTitle(t)
@@ -4905,7 +5047,7 @@ function WindUI:CreateWindow(cfg)
 	function W:Divider()
 		local holder = Create("Frame", {
 			Name = "Divider",
-			Size = UDim2.new(1, 0, 0, 9),
+			Size = UDim2.new(0, 9, 1, 0),
 			BackgroundTransparency = 1,
 			LayoutOrder = NextSideOrder(),
 			Parent = tabHolder,
@@ -4913,7 +5055,7 @@ function WindUI:CreateWindow(cfg)
 		Create("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(0.5, 0, 0.5, 0),
-			Size = UDim2.new(1, -16, 0, 1),
+			Size = UDim2.new(0, 1, 1, -14),
 			BorderSizePixel = 0,
 			BackgroundTransparency = 0.85,
 			Theme = { BackgroundColor3 = "Text" },
@@ -4927,51 +5069,48 @@ function WindUI:CreateWindow(cfg)
 		local order = NextSideOrder()
 		local group = Create("Frame", {
 			Name = "SidebarSection",
-			Size = UDim2.new(1, 0, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
+			Size = UDim2.new(0, 0, 1, 0),
+			AutomaticSize = Enum.AutomaticSize.X,
 			BackgroundTransparency = 1,
 			LayoutOrder = order,
 			ZIndex = 4,
 			Parent = tabHolder,
 		})
-		List(group, 4)
+		List(group, 4, true, { VerticalAlignment = Enum.VerticalAlignment.Center })
 		local head = Create("TextButton", {
 			Name = "Header",
 			Text = "",
 			AutoButtonColor = false,
 			BackgroundTransparency = 1,
-			Size = UDim2.new(1, 0, 0, 26),
+			Size = UDim2.new(0, 0, 1, 0),
+			AutomaticSize = Enum.AutomaticSize.X,
 			LayoutOrder = 1,
 			ZIndex = 4,
 			Parent = group,
 		})
-		local chev = IconImage("chevron-down", 14, {
-			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0), ZIndex = 4,
-			Theme = { ImageColor3 = "Placeholder" }, Parent = head,
-		})
-		local hOff = 8
+		List(head, 6, true, { VerticalAlignment = Enum.VerticalAlignment.Center })
+		Padding(0, 0, 8, 6, head)
 		if s.Icon and GetIcon(s.Icon) then
-			IconImage(s.Icon, 14, {
-				AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 8, 0.5, 0), ZIndex = 4,
-				Theme = { ImageColor3 = "Placeholder" }, Parent = head,
-			})
-			hOff = 28
+			IconImage(s.Icon, 14, { LayoutOrder = 1, ZIndex = 4, Theme = { ImageColor3 = "Placeholder" }, Parent = head })
 		end
 		local headLabel = Text({
-			Text = s.Title or "", Font = "SemiBold", TextSize = 12, ZIndex = 4,
-			Position = UDim2.new(0, hOff, 0, 0), Size = UDim2.new(1, -(hOff + 26), 1, 0),
-			TextTruncate = Enum.TextTruncate.AtEnd, Theme = { TextColor3 = "Placeholder" }, Parent = head,
+			Text = s.Title or "", Font = "SemiBold", TextSize = 12, ZIndex = 4, LayoutOrder = 2,
+			Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X,
+			Theme = { TextColor3 = "Placeholder" }, Parent = head,
+		})
+		local chev = IconImage("chevron-down", 14, {
+			LayoutOrder = 3, ZIndex = 4, Theme = { ImageColor3 = "Placeholder" }, Parent = head,
 		})
 		local container = Create("Frame", {
 			Name = "Tabs",
-			Size = UDim2.new(1, 0, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
+			Size = UDim2.new(0, 0, 1, 0),
+			AutomaticSize = Enum.AutomaticSize.X,
 			BackgroundTransparency = 1,
 			LayoutOrder = 2,
 			ZIndex = 4,
 			Parent = group,
 		})
-		List(container, 4)
+		List(container, 4, true, { VerticalAlignment = Enum.VerticalAlignment.Center })
 		local SS = { Opened = s.Opened ~= false, Tabs = {} }
 		local function apply()
 			container.Visible = SS.Opened
@@ -5011,17 +5150,13 @@ function WindUI:CreateWindow(cfg)
 		setmetatable(tab, TabMT)
 		local st = { Hover = false }
 
-		local btn = Create("Frame", {
+		local btn = Create("TextButton", {
 			Name = "Tab",
-			Size = UDim2.new(1, 0, 0, 39),
-			BackgroundTransparency = 1,
+			Text = "",
+			AutoButtonColor = false,
+			Size = UDim2.new(0, 0, 1, 0),
+			AutomaticSize = Enum.AutomaticSize.X,
 			LayoutOrder = NextSideOrder(),
-			ZIndex = 4,
-			Parent = parentContainer or tabHolder,
-		})
-		local hover = Create("Frame", {
-			Name = "Hover",
-			Size = UDim2.new(1, 0, 1, 0),
 			ZIndex = 4,
 			Theme = {
 				BackgroundColor3 = "Element",
@@ -5030,15 +5165,15 @@ function WindUI:CreateWindow(cfg)
 					return 1
 				end,
 			},
-			Parent = btn,
+			Parent = parentContainer or tabHolder,
 		})
-		Corner(10, hover)
-		local tOff = 14
+		Corner(10, btn)
+		List(btn, 8, true, { VerticalAlignment = Enum.VerticalAlignment.Center })
+		Padding(0, 0, 12, 12, btn)
 		local icon
 		if tcfg.Icon and GetIcon(tcfg.Icon) then
-			icon = IconImage(tcfg.Icon, 18, {
-				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.new(0, 14, 0.5, 0),
+			icon = IconImage(tcfg.Icon, 17, {
+				LayoutOrder = 1,
 				ZIndex = 5,
 				Theme = { ImageColor3 = function(t)
 					if not IsLucide(tcfg.Icon) then return WHITE end
@@ -5047,15 +5182,14 @@ function WindUI:CreateWindow(cfg)
 				end },
 				Parent = btn,
 			})
-			tOff = 40
 		end
 		local label = Text({
 			Name = "Title",
 			Text = tab.Title,
 			TextSize = 15,
-			Position = UDim2.new(0, tOff, 0, 0),
-			Size = UDim2.new(1, -(tOff + 8), 1, 0),
-			TextTruncate = Enum.TextTruncate.AtEnd,
+			Size = UDim2.new(0, 0, 1, 0),
+			AutomaticSize = Enum.AutomaticSize.X,
+			LayoutOrder = 2,
 			ZIndex = 5,
 			Theme = {
 				TextColor3 = function(t) return tab.Selected and t.Text or t.SubText end,
@@ -5063,21 +5197,12 @@ function WindUI:CreateWindow(cfg)
 			},
 			Parent = btn,
 		})
-		local click = Create("TextButton", {
-			Name = "Click",
-			Text = "",
-			AutoButtonColor = false,
-			BackgroundTransparency = 1,
-			Size = UDim2.new(1, 0, 1, 0),
-			ZIndex = 6,
-			Parent = btn,
-		})
-		click.MouseEnter:Connect(function() st.Hover = true Restyle(hover, 6) end)
-		click.MouseLeave:Connect(function() st.Hover = false Restyle(hover, 4) end)
-		click.MouseButton1Click:Connect(function() W:SelectTab(tab) end)
+		btn.MouseEnter:Connect(function() st.Hover = true Restyle(btn, 6) end)
+		btn.MouseLeave:Connect(function() st.Hover = false Restyle(btn, 4) end)
+		btn.MouseButton1Click:Connect(function() W:SelectTab(tab) end)
 
 		local function restyleButton()
-			Restyle(hover, 5)
+			Restyle(btn, 5)
 			Restyle(label, 5)
 			if icon then Restyle(icon, 5) end
 		end
@@ -5098,12 +5223,11 @@ function WindUI:CreateWindow(cfg)
 			BorderSizePixel = 0,
 			ScrollBarThickness = 0,
 			CanvasSize = UDim2.new(0, 0, 0, 0),
-			AutomaticCanvasSize = Enum.AutomaticSize.X,
 			Visible = false,
 			ZIndex = 30,
 			Parent = tabFrame,
 		})
-		List(subBar, 6, true, { VerticalAlignment = Enum.VerticalAlignment.Center })
+		FitCanvas(subBar, List(subBar, 6, true, { VerticalAlignment = Enum.VerticalAlignment.Center }), true, 4)
 		Padding(0, 0, 2, 2, subBar)
 		local page = Create("ScrollingFrame", {
 			Name = "Page",
@@ -5113,13 +5237,12 @@ function WindUI:CreateWindow(cfg)
 			ScrollBarThickness = 3,
 			ScrollBarImageTransparency = 0.45,
 			CanvasSize = UDim2.new(0, 0, 0, 0),
-			AutomaticCanvasSize = Enum.AutomaticSize.Y,
 			ZIndex = 3,
 			Theme = { ScrollBarImageColor3 = "Accent" },
 			Parent = tabFrame,
 		})
 		Padding(4, 16, 2, 10, page)
-		List(page, 6)
+		FitCanvas(page, List(page, 6), false, 20)
 
 		tab.Frame = btn
 		tab.Container = page
@@ -5129,6 +5252,11 @@ function WindUI:CreateWindow(cfg)
 		tab.UIElements.SubTabBar = subBar
 		tab._SubBar = subBar
 		table.insert(W.Tabs, tab)
+		local named = tab.Title:lower() == "settings"
+		if named or (tcfg.Icon == "settings" and not W._settingsNamed) then
+			W._settingsTab, W._settingsNamed = tab, named
+			gear.Visible = true
+		end
 
 		if tcfg.Locked then tab:Lock() end
 		if index == 1 then W:SelectTab(tab) end
@@ -5160,6 +5288,7 @@ function WindUI:CreateWindow(cfg)
 		end
 		W._hasSelected = true
 		W:_MoveIndicator(false)
+		W:_ShowTab(tab)
 		if W._onTab then task.spawn(SafeCall, W._onTab, tab.Index) end
 	end
 
@@ -5278,7 +5407,7 @@ function WindUI:CreateWindow(cfg)
 		end
 		local s = userScale.Scale
 		local target = UDim2.new(0.5, -w * s / 2, 0.5, -h * s / 2)
-		local saved, data = Places.Get("window")
+		local saved, data = Places.Get("window_wide")
 		if saved then
 			if W.Resizable and type(data[5]) == "number" and type(data[6]) == "number" then
 				w = math.clamp(data[5], W.MinSize.X, W.MaxSize.X)
