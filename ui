@@ -1629,6 +1629,7 @@ local function ElementBase(host, cfg, opt)
 
 	function E:Destroy()
 		root:Destroy()
+		if host.Relayout then host.Relayout() end
 		local i = Find(tab.Elements, E)
 		if i then table.remove(tab.Elements, i) end
 		i = Find(window.AllElements, E)
@@ -1843,7 +1844,7 @@ function Elements.Slider(host, cfg)
 	end
 
 	local showBox = cfg.IsTextbox ~= false
-	local width = cfg.Width or 200
+	local width = cfg.Width or 170
 	local E, B = ElementBase(host, cfg, { Type = "Slider", Right = width, ControlHeight = 28 })
 	E.Value = { Min = min, Max = max, Default = def }
 	E.Step = step
@@ -2021,7 +2022,7 @@ local function ItemKey(item)
 end
 
 function Elements.Dropdown(host, cfg)
-	local width = math.clamp(cfg.MenuWidth or 170, 120, 240)
+	local width = math.clamp(cfg.MenuWidth or 160, 120, 240)
 	local E, B = ElementBase(host, cfg, { Type = "Dropdown", Right = width, Clickable = true })
 	E.Values = cfg.Values or {}
 	E.Multi = cfg.Multi and true or false
@@ -2309,8 +2310,9 @@ end
 
 function Elements.Input(host, cfg)
 	local area = cfg.Type == "Textarea"
-	local E, B = ElementBase(host, cfg, { Type = "Input", Right = area and 0 or (cfg.Width or 180) })
+	local E, B = ElementBase(host, cfg, { Type = "Input", Right = area and 0 or (cfg.Width or 160) })
 	E.Value = tostring(cfg.Value or "")
+	E.Tall = area and (cfg.Height or 96) + 12 or nil
 	local focused = false
 
 	local parent
@@ -3000,6 +3002,128 @@ HostMethods.CreateLabel = HostMethods.Label
 HostMethods.AddDivider = HostMethods.Divider
 HostMethods.AddSpace = HostMethods.Space
 
+local Columns = { Gap = 10, Min = 600, Wide = { Divider = true, Space = true, Image = true, Group = true } }
+
+function Columns.Height(E)
+	if E.Visible == false then return 0 end
+	if E.__type == "Section" then
+		local h = 34
+		if E.Opened then
+			for _, item in ipairs(E.Items) do h = h + Columns.Height(item) + 6 end
+		end
+		return h
+	end
+	local h = 44 + (E.Tall or 0)
+	if E.Desc and E.Desc ~= "" then
+		for line in (tostring(E.Desc) .. "\n"):gmatch("(.-)\n") do
+			h = h + 14 * math.max(1, math.ceil((utf8.len(line) or #line) / 52))
+		end
+	end
+	return h
+end
+
+function Columns.Use(host, container, gap, on, watch)
+	local rows, queued, two = {}, false, true
+
+	local function row(i)
+		if rows[i] then return rows[i] end
+		local frame = Create("Frame", {
+			Name = "Columns",
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			Parent = container,
+		})
+		List(frame, Columns.Gap, true)
+		rows[i] = { Frame = frame }
+		for side = 1, 2 do
+			rows[i][side] = Create("Frame", {
+				Name = side == 1 and "Left" or "Right",
+				Size = UDim2.new(0.5, -Columns.Gap / 2, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+				LayoutOrder = side,
+				Parent = frame,
+			})
+			List(rows[i][side], gap)
+		end
+		return rows[i]
+	end
+
+	local function move(unit, parent)
+		for _, E in ipairs(unit) do
+			if E.ElementFrame.Parent ~= parent then E.ElementFrame.Parent = parent end
+		end
+	end
+
+	local function arrange()
+		queued = false
+		local used, run = 0, {}
+		local function flush()
+			if #run == 0 then return end
+			local split = on and two
+			local alone = #run == 1 and #run[1] == 1 and run[1][1]
+			for _, unit in ipairs(run) do
+				if unit[1].Split then unit[1].Split(split and unit[1] == alone) end
+			end
+			if not split or #run == 1 then
+				for _, unit in ipairs(run) do move(unit, container) end
+			else
+				used = used + 1
+				local r, tall = row(used), { 0, 0 }
+				r.Frame.LayoutOrder = run[1][1].ElementFrame.LayoutOrder
+				r.Frame.Visible = true
+				for _, unit in ipairs(run) do
+					local side = unit[1].Side == "Left" and 1 or unit[1].Side == "Right" and 2 or tall[2] < tall[1] and 2 or 1
+					for _, E in ipairs(unit) do tall[side] = tall[side] + Columns.Height(E) + gap end
+					move(unit, r[side])
+				end
+			end
+			run = {}
+		end
+		for i = #host.Items, 1, -1 do
+			if host.Items[i].ElementFrame.Parent == nil then table.remove(host.Items, i) end
+		end
+		for _, E in ipairs(host.Items) do
+			local last = run[#run]
+			if Columns.Wide[E.__type] or E.Side == "Full" then
+				flush()
+				if E.Split then E.Split(on and two) end
+				move({ E }, container)
+			elseif last and E.__type ~= "Section" and last[1].__type == "Section" and last[1].Count == 0 then
+				table.insert(last, E)
+			else
+				table.insert(run, { E })
+			end
+		end
+		flush()
+		for i = used + 1, #rows do rows[i].Frame.Visible = false end
+	end
+
+	function host.Relayout()
+		if queued or not on and #rows == 0 then return end
+		queued = true
+		task.defer(arrange)
+	end
+
+	if watch then
+		local function check()
+			local w = watch.AbsoluteSize.X / EffectiveScale(watch)
+			if w < 60 or (w >= Columns.Min) == two then return end
+			two = not two
+			host.Relayout()
+		end
+		watch:GetPropertyChangedSignal("AbsoluteSize"):Connect(check)
+		check()
+	else
+		function host.Split(v)
+			if on == v then return end
+			on = v
+			host.Relayout()
+		end
+	end
+end
+
 function HostMethods:Section(a, b)
 	local cfg = type(a) == "string" and { Title = a } or NormalizeArgs(a, b)
 	local window, tab = self.Window, self.Tab
@@ -3115,12 +3239,18 @@ function HostMethods:Section(a, b)
 		Title = cfg.Title,
 		Opened = cfg.Opened ~= false,
 		Count = 0,
+		Items = {},
+		Side = cfg.Side,
 		ElementFrame = frame,
 		UIElements = { Main = frame, Header = header, Title = title, Body = body },
 	})
-	local animating = 0
+	local animating, above = 0, self
+	Columns.Use(S, inner, 6, false)
 
-	function S:_Added()
+	function S:_Added(E)
+		table.insert(S.Items, E)
+		S.Relayout()
+		if above.Relayout then above.Relayout() end
 		S.Count = S.Count + 1
 		chevron.Visible = true
 		chevron.Rotation = S.Opened and 0 or -90
@@ -3178,7 +3308,10 @@ function HostMethods:Section(a, b)
 		desc.Visible = d ~= nil and d ~= ""
 	end
 	function S:SetVisible(v) frame.Visible = v and true or false end
-	function S:Destroy() frame:Destroy() end
+	function S:Destroy()
+		frame:Destroy()
+		if above.Relayout then above.Relayout() end
+	end
 
 	self:_Added(S)
 	return S
@@ -5243,6 +5376,12 @@ function WindUI:CreateWindow(cfg)
 		})
 		Padding(4, 16, 2, 10, page)
 		FitCanvas(page, List(page, 6), false, 20)
+		tab.Items = {}
+		Columns.Use(tab, page, 6, true, pages)
+		function tab:_Added(E)
+			table.insert(tab.Items, E)
+			tab.Relayout()
+		end
 
 		tab.Frame = btn
 		tab.Container = page
@@ -5534,7 +5673,13 @@ function TabMethods:SubTab(a, b)
 		Index = index,
 		Selected = index == 1,
 		Page = subPage,
+		Items = {},
 	})
+	Columns.Use(sub, subPage, 8, true, tab.UIElements.Container)
+	function sub:_Added(E)
+		table.insert(sub.Items, E)
+		sub.Relayout()
+	end
 
 	local btn = Create("TextButton", {
 		Name = "SubTab",
