@@ -4648,48 +4648,38 @@ function WindUI:CreateWindow(cfg)
 		end)
 	end))
 
-	local glide = { at = 0, wheel = -1, late = 0 }
+	local own = { wheel = -1, turns = 0 }
 	table.insert(W._conns, Connect(UserInputService.InputChanged, function(input)
-		if input.UserInputType == Enum.UserInputType.MouseWheel then glide.wheel, glide.fresh = os.clock(), true end
+		if input.UserInputType ~= Enum.UserInputType.MouseWheel then return end
+		local by = -input.Position.Z
+		own.turns, own.wheel = by * own.turns < 0 and by or own.turns + by, os.clock()
+		if own.goal and by * (own.goal - own.y) < 0 then own.goal = own.y end
+	end))
+	table.insert(W._conns, Connect(UserInputService.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then own.goal, own.turns = nil, 0 end
 	end))
 	function W._StepScroll(dt)
 		local tab = W.SelectedTab
 		local page = tab and tab.UIElements.Page
-		if glide.off or not page then return end
-		local now = page.CanvasPosition.Y
-		local springs = Springs[page]
-		if page ~= glide.page or Live.Moving or springs and springs.CanvasPosition then
-			glide.page, glide.at, glide.goal = page, now, nil
+		if not page then return end
+		local at, fresh = page.CanvasPosition.Y, os.clock() - own.wheel < 0.3
+		if page ~= own.page then
+			own.page, own.at, own.goal, own.turns = page, at, nil, 0
 			return
 		end
-		local by = now - glide.at
-		if math.abs(by) > 0.5 then
-			if os.clock() - glide.wheel < 0.2 then
-				if not glide.fresh then
-					glide.late = glide.late + 1
-					if glide.late > 6 then
-						glide.off = true
-						return
-					end
-				else
-					glide.late = 0
-				end
-				glide.fresh = false
-				local room = math.max(page.CanvasSize.Y.Offset * EffectiveScale(page) - page.AbsoluteSize.Y, 0)
-				if not glide.goal then glide.goal, glide.y = glide.at, glide.at end
-				glide.goal = math.clamp(glide.goal + by, 0, room)
-			else
-				glide.goal = nil
-			end
+		local still = math.abs(at - own.at) < 0.5
+		if not fresh then own.turns = 0 end
+		if not own.goal and own.turns ~= 0 and math.abs(at - own.at) > 0.01 then own.goal, own.y = own.at, own.at end
+		if own.goal then
+			local view = page.AbsoluteWindowSize.Y
+			own.goal = math.clamp(own.goal + own.turns * math.clamp(view * 0.3, 70, 160), 0, math.max(page.AbsoluteCanvasSize.Y - view, 0))
+			own.turns = 0
+			own.y += (own.goal - own.y) * (1 - math.exp(-dt * 18))
+			if math.abs(own.goal - own.y) < 0.5 then own.y = own.goal end
+			page.CanvasPosition = Vector2.new(page.CanvasPosition.X, own.y)
+			if own.y == own.goal and not fresh and (still or os.clock() - own.wheel > 1.5) then own.goal = nil end
 		end
-		if glide.goal then
-			glide.y = glide.y + (glide.goal - glide.y) * (1 - math.exp(-dt * 16))
-			local done = math.abs(glide.goal - glide.y) < 0.6
-			if done then glide.y = glide.goal end
-			page.CanvasPosition = Vector2.new(page.CanvasPosition.X, glide.y)
-			if done then glide.goal = nil end
-		end
-		glide.at = page.CanvasPosition.Y
+		own.at = page.CanvasPosition.Y
 	end
 
 	local showTitle = cfg.ShowTabTitle ~= false
